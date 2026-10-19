@@ -1,32 +1,308 @@
 {
   "CLAUDE.md": {
-    "mtime": 1792395309.6745532,
-    "seen": 1792395457.4817252,
-    "ast_hash": "0d1bc4f6507fdb519886fcde716d75c3",
-    "semantic_hash": "0d1bc4f6507fdb519886fcde716d75c3"
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130436,
+    "ast_hash": "244ecf37c898405a909e207de0040125",
+    "semantic_hash": ""
   },
   "PARTLIST.md": {
-    "mtime": 1791268222.7016373,
-    "seen": 1792395457.4817252,
-    "ast_hash": "569ba753b81425ac0a7a3b7851bfe6e3",
-    "semantic_hash": "569ba753b81425ac0a7a3b7851bfe6e3"
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130467,
+    "ast_hash": "f3010232806fb52934e96e281d46cfe0",
+    "semantic_hash": ""
   },
   "PLAN.md": {
-    "mtime": 1791268222.6774607,
-    "seen": 1792395457.4817252,
-    "ast_hash": "df2d7b8a12001be357a938689e32f992",
-    "semantic_hash": "df2d7b8a12001be357a938689e32f992"
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130491,
+    "ast_hash": "0155aae33ad7a30639e1d42ff00e59a0",
+    "semantic_hash": ""
   },
   "README.id.md": {
-    "mtime": 1791268222.6397815,
-    "seen": 1792395457.4817252,
-    "ast_hash": "dba02ead7e3dced8d8f6403668a7d458",
-    "semantic_hash": "dba02ead7e3dced8d8f6403668a7d458"
+    "mtime": 1792427658.0481262,
+    "seen": 1792427805.0130506,
+    "ast_hash": "ab15af5e53b79f20482dd2792edf5067",
+    "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1791268222.6111665,
-    "seen": 1792395457.4817252,
-    "ast_hash": "bd3b2a953e30b68ba372e013fd34158d",
-    "semantic_hash": "bd3b2a953e30b68ba372e013fd34158d"
+    "mtime": 1792427657.9702287,
+    "seen": 1792427805.0130522,
+    "ast_hash": "e545f04865a54a3a6eff40928fb7145c",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/__init__.py": {
+    "mtime": 1792398758.0,
+    "seen": 1792427805.0129824,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/config.py": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0129917,
+    "ast_hash": "20dd2ccd6391ca6d267acf6cac07604f",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/expressions.cpp": {
+    "mtime": 1792400432.0,
+    "seen": 1792427805.0129948,
+    "ast_hash": "c745b82778caba5bcddb674a14d6e061",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/expressions.h": {
+    "mtime": 1792400432.0,
+    "seen": 1792427805.0129964,
+    "ast_hash": "d22e10dbeac6992b3796ebb041a38457",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/eyes.cpp": {
+    "mtime": 1792399706.0,
+    "seen": 1792427805.012998,
+    "ast_hash": "ec367166caeb230cf61796217351ca8f",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/eyes.h": {
+    "mtime": 1792400432.0,
+    "seen": 1792427805.0129998,
+    "ast_hash": "9f27d36278fa630026bc3d53689fb158",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/main.cpp": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130014,
+    "ast_hash": "0c0c4d31e497dae19ab1552528a064ce",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/pins.h": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.013003,
+    "ast_hash": "1a5e8a478041f6c04d5b80b6812894f3",
+    "semantic_hash": ""
+  },
+  "firmware/vision/build.ps1": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130043,
+    "ast_hash": "e63f17dc2596df950a6b34e8b770391b",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/include/usb_device_uvc.h": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130057,
+    "ast_hash": "844fe0f86d256496d1188e0cd28c58d8",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/tusb/tusb_config.h": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130072,
+    "ast_hash": "8dcf702956d0b8720fcd1271b790425c",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/tusb/usb_descriptors.c": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130084,
+    "ast_hash": "58f77decbe3cb94a254e476bc0a9d57b",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/tusb/usb_descriptors.h": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.01301,
+    "ast_hash": "de16550dd7bf82bff4647229baf65401",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/tusb/uvc_frame_config.h": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130112,
+    "ast_hash": "6bf94ef6e17ea2108cd26254f37fd608",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/usb_device_uvc.c": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130126,
+    "ast_hash": "eccdbe1c6863358d5a6a4762cd1165f1",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/camera.cpp": {
+    "mtime": 1792400115.0,
+    "seen": 1792427805.013014,
+    "ast_hash": "0a49fb7bd98c7bba17e9d1a2d0c48c58",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/camera.h": {
+    "mtime": 1792400115.0,
+    "seen": 1792427805.0130155,
+    "ast_hash": "af1530c8af075f67718b4d557a115b58",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/config.h": {
+    "mtime": 1792400115.0,
+    "seen": 1792427805.0130177,
+    "ast_hash": "5ed0034d050a79610c44f069243b2870",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/faces.cpp": {
+    "mtime": 1792400185.0,
+    "seen": 1792427805.0130188,
+    "ast_hash": "2e7c9053060aad7d747d7609f16c770d",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/faces.h": {
+    "mtime": 1792400185.0,
+    "seen": 1792427805.0130208,
+    "ast_hash": "41948302f08ab04f08d121af89bf02d3",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/link.cpp": {
+    "mtime": 1792411395.0,
+    "seen": 1792427805.0130222,
+    "ast_hash": "be6cdfc9208a33f8d29fe78d02cab6fc",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/link.h": {
+    "mtime": 1792400221.0,
+    "seen": 1792427805.013024,
+    "ast_hash": "573763c956514c811e179fea1ad4b809",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/main.cpp": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130255,
+    "ast_hash": "f7bfec3b32e40b9930957b95bdc947bc",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/secrets.example.h": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130274,
+    "ast_hash": "62bc21bba61579a8a1996b9177e8d390",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/stream.cpp": {
+    "mtime": 1792411395.0,
+    "seen": 1792427805.0130286,
+    "ast_hash": "1b8d407833212ab9dc87fbf9924c4ef2",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/stream.h": {
+    "mtime": 1792400115.0,
+    "seen": 1792427805.0130298,
+    "ast_hash": "e5b50b40f96e9a64a8987015d0a390a1",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/usb_cam.cpp": {
+    "mtime": 1792400276.0,
+    "seen": 1792427805.0130315,
+    "ast_hash": "721a6afc08f56d61a28f62ff9fd09fc1",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/usb_cam.h": {
+    "mtime": 1792400276.0,
+    "seen": 1792427805.013033,
+    "ast_hash": "96c5174f595afd64b54e401cf45582fd",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/vision.cpp": {
+    "mtime": 1792402043.0,
+    "seen": 1792427805.0130343,
+    "ast_hash": "ed095e2dc93468da2fe3fa59e67e6471",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/vision.h": {
+    "mtime": 1792400200.0,
+    "seen": 1792427805.0130358,
+    "ast_hash": "34de8415ffd3cb58dcb1963be6f0f255",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/web.cpp": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130372,
+    "ast_hash": "a0be9c176a7df6966adc6c77e6265a1e",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/web.h": {
+    "mtime": 1792400253.0,
+    "seen": 1792427805.0130386,
+    "ast_hash": "1063b75efe5cc7d8d4102af58fddc08c",
+    "semantic_hash": ""
+  },
+  "tools/make_expr_bin.py": {
+    "mtime": 1792400432.0,
+    "seen": 1792427805.01304,
+    "ast_hash": "ed46f543e257c9485f4ea57078e655c2",
+    "semantic_hash": ""
+  },
+  "assets/expressions/README.md": {
+    "mtime": 1792407281.0,
+    "seen": 1792427805.0130537,
+    "ast_hash": "e4e803ddd36e29eb344751eb0e22ac27",
+    "semantic_hash": ""
+  },
+  "firmware/vision/CMakeLists.txt": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130553,
+    "ast_hash": "345d4e1cb3e2efb11e933667734ea039",
+    "semantic_hash": ""
+  },
+  "firmware/vision/README.md": {
+    "mtime": 1792411559.0,
+    "seen": 1792427805.0130565,
+    "ast_hash": "c226cf4f342dec5085c0dca2577c0a04",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/CMakeLists.txt": {
+    "mtime": 1792400790.0,
+    "seen": 1792427805.013058,
+    "ast_hash": "75a7d7c624ec96e6e3846c594fdda80a",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/idf_component.yml": {
+    "mtime": 1792400790.0,
+    "seen": 1792427805.0130596,
+    "ast_hash": "897a3667ea0dfa5f7e55ff8a54d9c569",
+    "semantic_hash": ""
+  },
+  "firmware/vision/components/usb_device_uvc/license.txt": {
+    "mtime": 1792400777.0,
+    "seen": 1792427805.0130625,
+    "ast_hash": "3b83ef96387f14655fc854ddc3c6bd57",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/CMakeLists.txt": {
+    "mtime": 1792400088.0,
+    "seen": 1792427805.013064,
+    "ast_hash": "4e2d3b2bf2c6b9cbae256d3f263746b6",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/dashboard.html": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130656,
+    "ast_hash": "16e198eded16885a609d8acea3a00de3",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/idf_component.yml": {
+    "mtime": 1792400791.0,
+    "seen": 1792427805.013067,
+    "ast_hash": "8e43447305c57767e15067d128243775",
+    "semantic_hash": ""
+  },
+  "firmware/vision/tools/usb-dashboard.html": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130682,
+    "ast_hash": "14adc1b8a9d91beaff22327d0f35db14",
+    "semantic_hash": ""
+  },
+  "hardware/pinout.md": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130699,
+    "ast_hash": "ab5150c8e0b10ddae487dbc13dde4a6c",
+    "semantic_hash": ""
+  },
+  "hardware/wiring.md": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.0130715,
+    "ast_hash": "dd82492a261f185a442608c7089ea0cf",
+    "semantic_hash": ""
+  },
+  "tools/expression-converter.html": {
+    "mtime": 1792411534.0,
+    "seen": 1792427805.013073,
+    "ast_hash": "4c6e2f08bb82dd29fb903818fd803650",
+    "semantic_hash": ""
   }
 }

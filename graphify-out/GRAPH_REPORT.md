@@ -1,85 +1,133 @@
-# Graph Report - NOVA Companion Robot  (2026-10-19)
+# Graph Report - EVE Companion Robot  (2026-10-19)
 
 ## Corpus Check
-- Corpus is ~4,318 words - fits in a single context window. You may not need a graph.
+- 42 files · ~25,047 words
+- Verdict: corpus is large enough that graph structure adds value.
+- Unclassified: 9 file(s) not represented in the graph (top: (none) 2, .csv 2, .ini 2)
 
 ## Summary
-- 61 nodes · 129 edges · 7 communities (6 shown, 1 thin omitted)
-- Extraction: 88% EXTRACTED · 12% INFERRED · 0% AMBIGUOUS · INFERRED: 15 edges (avg confidence: 0.88)
-- Token cost: 96,293 input · 0 output
+- 345 nodes · 594 edges · 17 communities (11 shown, 6 thin omitted)
+- Extraction: 90% EXTRACTED · 10% INFERRED · 0% AMBIGUOUS · INFERRED: 59 edges (avg confidence: 0.86)
+- Token cost: 0 input · 0 output
+
+## Graph Freshness
+- Built from commit: `37a3ea2f`
+- Run `git rev-parse HEAD` and compare to check if the graph is stale.
+- Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- Movement and Touch (Phase 2)
-- Vision, Memory and Privacy
-- Backend and LLM Decisions
-- Battery and Power System
-- Project Docs and Pinout
-- Eyes and Voice (Phase 1)
+- PARTLIST.md
+- link.cpp
+- faces.cpp
+- usb_device_uvc.c
+- Expressions
+- Eyes
+- web.cpp
+- usb_cam.cpp
+- EVE — Wiring Diagram (DRAFT)
+- VisionStatus
+- make_expr_bin.py
+- EVE Vision firmware
+- config.py
+- expressions/README.md
 
 ## God Nodes (most connected - your core abstractions)
-1. `Phase 2: Movement and Touch` - 11 edges
-2. `Decision Log` - 9 edges
-3. `Phase 1: Eyes + Voice Conversation` - 9 edges
-4. `ESP32-S3 Main Board` - 7 edges
-5. `Python Backend (Realtime Bridge)` - 7 edges
-6. `D7: 2S Li-ion Power System` - 7 edges
-7. `Phase 4: Power and Enclosure` - 7 edges
-8. `I2C Address Map (Main Board)` - 7 edges
-9. `ESP32-S3 Vision Board` - 6 edges
-10. `Phase 3: Vision and Memory` - 6 edges
+1. `Eyes` - 22 edges
+2. `Expressions` - 16 edges
+3. `handle_line()` - 15 edges
+4. `FaceResult` - 13 edges
+5. `Phase 2: Movement and Touch` - 11 edges
+6. `VisionStatus` - 10 edges
+7. `app_main()` - 9 edges
+8. `status_handler()` - 9 edges
+9. `Decision Log` - 9 edges
+10. `Phase 1: Eyes + Voice Conversation` - 9 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `ESP32-S3 Main Board` --references--> `ESP32-S3 DevKitC-1 N16R8`  [INFERRED]
-  README.md → PARTLIST.md
-- `No Video Leaves the Robot` --semantically_similar_to--> `Personal Data Consent and Delete-Memory Path`  [INFERRED] [semantically similar]
-  README.md → CLAUDE.md
-- `PlatformIO + Arduino Toolchain` --semantically_similar_to--> `D6: PlatformIO + Arduino Framework`  [INFERRED] [semantically similar]
-  CLAUDE.md → PLAN.md
-- `ESP32-S3 Vision Board` --references--> `Freenove ESP32-S3-WROOM CAM (OV2640)`  [INFERRED]
-  README.md → PARTLIST.md
-- `No Secrets in Repo (.env.example)` --conceptually_related_to--> `Python Backend (Realtime Bridge)`  [EXTRACTED]
-  CLAUDE.md → README.md
+- `mjpeg_handler()` --calls--> `stream_client_add()`  [INFERRED]
+  firmware/vision/src/web.cpp → firmware/vision/src/stream.cpp
+- `mjpeg_handler()` --calls--> `stream_client_remove()`  [INFERRED]
+  firmware/vision/src/web.cpp → firmware/vision/src/stream.cpp
+- `app_main()` --calls--> `camera_init()`  [INFERRED]
+  firmware/vision/src/main.cpp → firmware/vision/src/camera.cpp
+- `app_main()` --calls--> `faces_init()`  [INFERRED]
+  firmware/vision/src/main.cpp → firmware/vision/src/faces.cpp
+- `vision_task()` --calls--> `faces_process()`  [INFERRED]
+  firmware/vision/src/vision.cpp → firmware/vision/src/faces.cpp
+
+## Import Cycles
+- None detected.
 
 ## Hyperedges (group relationships)
-- **Voice Conversation Pipeline** — partlist_inmp441, readme_main_board, readme_websocket_link, readme_python_backend, readme_openai_realtime_api, partlist_max98357a [INFERRED 0.85]
 - **2S Li-ion Power Chain** — partlist_18650_cells, partlist_bms_2s, partlist_ip2326_charger, partlist_ina219, partlist_buck_converters, claude_safe_shutdown_6_4v [EXTRACTED 1.00]
 - **Face Identity to Memory Flow** — readme_vision_board, readme_esp_who_esp_dl, readme_uart_vision_events, readme_main_board, readme_sqlite_memory, plan_forget_me_command [INFERRED 0.85]
+- **Voice Conversation Pipeline** — partlist_inmp441, readme_main_board, readme_websocket_link, readme_python_backend, readme_openai_realtime_api, partlist_max98357a [INFERRED 0.85]
 
-## Communities (7 total, 1 thin omitted)
+## Communities (17 total, 6 thin omitted)
 
-### Community 0 - "Movement and Touch (Phase 2)"
+### Community 0 - "PARTLIST.md"
+Cohesion: 0.07
+Nodes (41): hardware/pinout.md (authoritative pinout), PlatformIO + Arduino Toolchain, Battery Safe Shutdown at 6.4 V, Protected 18650 Cells (2S1P), 2S BMS, Dual 5 V Buck Rails (logic, servos), ESP32-S3 DevKitC-1 N16R8, Freenove ESP32-S3-WROOM CAM (OV2640) (+33 more)
+
+### Community 1 - "link.cpp"
+Cohesion: 0.07
+Nodes (24): camera_init(), handle_line(), heartbeat_task(), link_init(), link_send_enroll_result(), link_send_face(), link_send_lost(), rx_task() (+16 more)
+
+### Community 2 - "faces.cpp"
+Cohesion: 0.06
+Nodes (25): embed(), FaceResult, count, enroll_done, enroll_name, enroll_ok, identified, name (+17 more)
+
+### Community 3 - "usb_device_uvc.c"
+Cohesion: 0.07
+Nodes (11): get_time_millis(), tud_video_commit_cb(), tud_video_frame_xfer_complete_cb(), usb_phy_init(), uvc_device_config(), uvc_device_deinit(), uvc_device_init(), uvc_reset_streaming_ep() (+3 more)
+
+### Community 4 - "Expressions"
+Cohesion: 0.07
+Nodes (18): Entry, frames, name, pad, Expressions, header_, kFrameBytes, kHeaderBytes (+10 more)
+
+### Community 5 - "Eyes"
+Cohesion: 0.09
+Nodes (13): Eyes, blinking_, blinkStartMs_, canvas_, drawnHeight_, drawnOffsetX_, drawnOffsetY_, lastUpdateMs_ (+5 more)
+
+### Community 7 - "web.cpp"
 Cohesion: 0.24
-Nodes (12): I2C Address Map (Main Board), 74AHCT125 Level Shifter, MPU6050 IMU, PCA9685 Servo Controller, SG90/MG90S Metal Gear Servos, TTP223 Touch Sensors, VL53L0X ToF Sensor, WS2812B LED Rings (+4 more)
+Nodes (14): stream_enabled(), add(), authorized(), enroll_handler(), forget_all_handler(), forget_handler(), index_handler(), mjpeg_handler() (+6 more)
 
-### Community 1 - "Vision, Memory and Privacy"
-Cohesion: 0.26
-Nodes (9): Freenove ESP32-S3-WROOM CAM (OV2640), Forget Me Command, Phase 3: Vision and Memory, ESP-WHO / ESP-DL Face Recognition, ESP32-S3 Main Board, Per-Person Memory (SQLite), UART Vision Events {id,x,y}, ESP32-S3 Vision Board (+1 more)
+### Community 8 - "usb_cam.cpp"
+Cohesion: 0.15
+Nodes (6): stream_set_uvc_active(), stream_wait_frame(), on_fb_get(), on_fb_return(), on_start(), on_stop()
 
-### Community 2 - "Backend and LLM Decisions"
-Cohesion: 0.22
-Nodes (4): PlatformIO + Arduino Toolchain, Decision Log, OpenAI Realtime API, Python Backend (Realtime Bridge)
+### Community 9 - "EVE — Wiring Diagram (DRAFT)"
+Cohesion: 0.15
+Nodes (11): EVE — Main Board Pinout, Variant A: ESP32-S3 N16R8 (DevKitC-1), Variant B: classic ESP32 (ESP32-WROOM-32 DevKit), Vision board: Freenove ESP32-S3-WROOM CAM, 1. System overview, 2. Proposed Main board pin map: ESP32-S3 N16R8 variant, 2b. Proposed Main board pin map: classic ESP32 variant (ESP32-WROOM-32 DevKit), 3. Power wiring rules (+3 more)
 
-### Community 3 - "Battery and Power System"
-Cohesion: 0.42
-Nodes (7): Battery Safe Shutdown at 6.4 V, Protected 18650 Cells (2S1P), 2S BMS, Dual 5 V Buck Rails (logic, servos), INA219 Power Monitor, IP2326 USB-C Charger, Phase 4: Power and Enclosure
+### Community 10 - "VisionStatus"
+Cohesion: 0.20
+Nodes (9): vision_status(), VisionStatus, count, fps, name, present, similarity, x (+1 more)
 
-### Community 4 - "Project Docs and Pinout"
-Cohesion: 0.43
-Nodes (3): hardware/pinout.md (authoritative pinout), ESP32-S3 DevKitC-1 N16R8, NOVA Companion Robot
-
-### Community 5 - "Eyes and Voice (Phase 1)"
-Cohesion: 0.40
-Nodes (6): INMP441 I2S Microphone, MAX98357A I2S Amplifier, Waveshare ST7789 SPI LCD, Emotion Control (model -> backend -> Main), Phase 1: Eyes + Voice Conversation, Animated Eye Emotions
+### Community 12 - "EVE Vision firmware"
+Cohesion: 0.29
+Nodes (6): Build and flash, EVE Vision firmware, Ports on the Freenove board, Tuning (src/config.h), UART protocol, What it does
 
 ## Knowledge Gaps
-- **1 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **46 isolated node(s):** `kMaxExpressions`, `kMaxFrames`, `name`, `frames`, `pad` (+41 more)
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 136 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **6 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `Decision Log` connect `Backend and LLM Decisions` to `Movement and Touch (Phase 2)`, `Vision, Memory and Privacy`, `Battery and Power System`, `Project Docs and Pinout`?**
-  _High betweenness centrality (0.142) - this node is a cross-community bridge._
-- **Why does `Phase 1: Eyes + Voice Conversation` connect `Eyes and Voice (Phase 1)` to `Movement and Touch (Phase 2)`, `Vision, Memory and Privacy`, `Backend and LLM Decisions`, `Project Docs and Pinout`?**
-  _High betweenness centrality (0.099) - this node is a cross-community bridge._
-- **Why does `Phase 2: Movement and Touch` connect `Movement and Touch (Phase 2)` to `Project Docs and Pinout`?**
-  _High betweenness centrality (0.097) - this node is a cross-community bridge._
+- **Why does `FaceResult` connect `faces.cpp` to `link.cpp`?**
+  _High betweenness centrality (0.046) - this node is a cross-community bridge._
+- **Are the 9 inferred relationships involving `handle_line()` (e.g. with `faces_enroll_message()` and `faces_forget()`) actually correct?**
+  _`handle_line()` has 9 INFERRED edges - model-reasoned connections that need verification._
+- **What connects `kMaxExpressions`, `kMaxFrames`, `name` to the rest of the system?**
+  _46 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `PARTLIST.md` be split into smaller, more focused modules?**
+  _Cohesion score 0.07344632768361582 - nodes in this community are weakly interconnected._
+- **Should `link.cpp` be split into smaller, more focused modules?**
+  _Cohesion score 0.06533575317604355 - nodes in this community are weakly interconnected._
+- **Should `faces.cpp` be split into smaller, more focused modules?**
+  _Cohesion score 0.06282051282051282 - nodes in this community are weakly interconnected._
+- **Should `usb_device_uvc.c` be split into smaller, more focused modules?**
+  _Cohesion score 0.06543385490753911 - nodes in this community are weakly interconnected._
