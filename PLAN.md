@@ -31,7 +31,7 @@ Hardware: ESP32-S3 Main, display, INMP441, MAX98357A, speaker (USB powered, brea
 Tasks
 - [x] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example` (firmware builds for both boards; nothing run on hardware yet)
 - [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
-- [ ] Display driver + eye renderer (neutral, blink, look-at)
+- [ ] Display driver + eye renderer (neutral, blink, look-at) — code written and builds for both boards (`firmware/main/src/eyes.*`, ST7789V 240x320 landscape); not run on hardware, fps not measured
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [ ] I2S microphone capture and I2S speaker playback working independently
 - [ ] Wake word on-device (ESP-SR)

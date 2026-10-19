@@ -71,10 +71,11 @@ Adapted from the "Karpathy guidelines" ([forrestchang/andrej-karpathy-skills](ht
 
 ## Commands
 
-Firmware (`firmware/main`, envs `nova_s3` and `nova_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking, so point PlatformIO at a short core dir:
+Firmware (`firmware/main`, envs `nova_s3` and `nova_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking and library installs, so point PlatformIO at short directories:
 
 ```powershell
-$env:PLATFORMIO_CORE_DIR='C:\pio'; pio run -e nova_s3      # or nova_esp32
+$env:PLATFORMIO_CORE_DIR='C:\pio'; $env:PLATFORMIO_LIBDEPS_DIR='C:\pio\libdeps'; $env:PLATFORMIO_BUILD_DIR='C:\piouild'
+pio run -e nova_s3      # or nova_esp32
 ```
 
 Upload/monitor: `pio run -e <env> -t upload`, `pio device monitor` (not yet run: needs a board).

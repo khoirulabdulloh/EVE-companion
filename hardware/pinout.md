@@ -2,6 +2,8 @@
 
 Authoritative pin assignments for the Main board, approved by the user on 2026-10-19. Two Main board variants are supported; build and wire one of them. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
 
+Display: 2" ST7789V module, 240x320, mounted landscape (firmware uses rotation 1).
+
 Not yet assigned: Vision board (Freenove ESP32-S3-WROOM CAM) UART pins; confirm against Freenove's pinout first. Not tested on hardware.
 
 ## Variant A: ESP32-S3 N16R8 (DevKitC-1)
