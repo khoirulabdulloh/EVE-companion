@@ -74,7 +74,7 @@ Adapted from the "Karpathy guidelines" ([forrestchang/andrej-karpathy-skills](ht
 Firmware (`firmware/main`, envs `nova_s3` and `nova_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking and library installs, so point PlatformIO at short directories:
 
 ```powershell
-$env:PLATFORMIO_CORE_DIR='C:\pio'; $env:PLATFORMIO_LIBDEPS_DIR='C:\pio\libdeps'; $env:PLATFORMIO_BUILD_DIR='C:\piouild'
+$env:PLATFORMIO_CORE_DIR='C:\pio'; $env:PLATFORMIO_LIBDEPS_DIR='C:\pio\libdeps'; $env:PLATFORMIO_BUILD_DIR='C:\pio\build'
 pio run -e nova_s3      # or nova_esp32
 ```
 
