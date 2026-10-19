@@ -1,6 +1,6 @@
 # NOVA — Wiring Diagram (DRAFT)
 
-Status: **proposed, not confirmed.** GPIO numbers below are a proposal for the user to approve before they go into `hardware/pinout.md` or firmware. Nothing here has been tested on hardware. Vision board pins are not assigned yet (see the end of this file).
+Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are not assigned yet (see the end of this file).
 
 Constraints applied (from CLAUDE.md): no GPIO 26–37 (flash/octal PSRAM), no GPIO 19/20 (USB), avoid strapping pins 0/3/45/46, ADC1 only (GPIO 1–10) if analog is needed. All ESP32 signals are 3.3 V.
 

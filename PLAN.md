@@ -30,7 +30,7 @@ Hardware: ESP32-S3 Main, display, INMP441, MAX98357A, speaker (USB powered, brea
 
 Tasks
 - [ ] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example`
-- [ ] Pinout for Main board agreed and documented
+- [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
 - [ ] Display driver + eye renderer (neutral, blink, look-at)
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [ ] I2S microphone capture and I2S speaker playback working independently
