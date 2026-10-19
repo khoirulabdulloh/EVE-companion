@@ -11,4 +11,6 @@ assets/expressions/
 
 - Every image must be exactly **320x240** (landscape, as shown on the display).
 - Folder name = expression name (max 15 ASCII chars). Frames play in file-name order.
-- Convert and flash with `tools/make_expr_bin.py` (see the script's docstring). The ESP32-S3 build stores them in the `expr` flash partition.
+- Easiest: open `tools/expression-converter.html` in a browser, add your images (any size, it fits them to 320x240), and download `expr.bin`. Nothing to install.
+- Or from the command line: `tools/make_expr_bin.py` (needs Pillow). Both produce the same file.
+- The ESP32-S3 build stores `expr.bin` in the `expr` flash partition; the flash command is shown on the web page.

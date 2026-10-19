@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA Expression Converter</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1b1f24; --muted: #5d6673; --line: #d9dee5;
+    --accent: #0a7f8f; --accent-text: #ffffff; --bad: #b3261e; --ok: #17803d;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161b; --card: #1b2128; --text: #e8ecf1; --muted: #9aa5b3; --line: #2d3641;
+      --accent: #3cc4d6; --accent-text: #08242a; --bad: #ff8a80; --ok: #6fd08c;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
+  main { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  p.lead { margin: 0 0 20px; color: var(--muted); }
+  .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; }
+  input[type=text], select { font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; }
+  input[type=text] { width: 12rem; }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 6px; padding: 6px 12px; }
+  button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: not-allowed; }
+  .drop { border: 2px dashed var(--line); border-radius: 8px; padding: 12px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  .frames { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  .frame { position: relative; width: 160px; }
+  .frame canvas { width: 160px; height: 120px; display: block; background: #000; border-radius: 4px; border: 1px solid var(--line); }
+  .frame button { position: absolute; top: 4px; right: 4px; padding: 0 7px; line-height: 1.4; }
+  .frame small { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .error { color: var(--bad); }
+  .ok { color: var(--ok); }
+  .muted { color: var(--muted); }
+  code { background: var(--bg); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px; overflow-x: auto; margin: 6px 0 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NOVA Expression Converter</h1>
+  <p class="lead">Turns your face images into <code>expr.bin</code> for the ESP32-S3 <code>expr</code> flash partition. Runs fully in your browser: nothing is uploaded and nothing needs to be installed.</p>
+
+  <div class="bar">
+    <button class="primary" id="addExpr">+ Add expression</button>
+    <label>Fit to 320x240:
+      <select id="fit">
+        <option value="cover">Crop to fill</option>
+        <option value="contain">Fit inside (black bars)</option>
+        <option value="stretch">Stretch</option>
+      </select>
+    </label>
+  </div>
+
+  <div id="list"></div>
+
+  <div class="card">
+    <div id="summary" class="muted"></div>
+    <div id="problems" class="error"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="primary" id="build" disabled>Download expr.bin</button>
+    </div>
+    <div class="muted">Flash it with the ESP32-S3 connected (replace COM15 with your port; the offset matches <code>partitions_s3_16mb.csv</code>):</div>
+    <pre>python -m esptool --chip esp32s3 --port COM15 write_flash 0x310000 expr.bin</pre>
+  </div>
+</main>
+
+<script>
+"use strict";
+// Limits and layout must match tools/make_expr_bin.py and firmware/main/src/expressions.h.
+const W = 320, H = 240;
+const MAX_EXPR = 10, MAX_FRAMES = 5;
+const HEADER_BYTES = 0x10000, SLOT_BYTES = 0x30000, PARTITION_BYTES = 0xC00000;
+const NAME_RE = /^[A-Za-z0-9_-]{1,15}$/;
+
+const state = { expressions: [], nextId: 1 };
+const $ = (id) => document.getElementById(id);
+
+function addExpression() {
+  if (state.expressions.length >= MAX_EXPR) return;
+  state.expressions.push({ id: state.nextId++, name: "", frames: [] });
+  render();
+}
+
+async function addFiles(expr, files) {
+  const images = [...files].filter((f) => f.type.startsWith("image/"))
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  for (const file of images) {
+    if (expr.frames.length >= MAX_FRAMES) break;
+    try {
+      expr.frames.push({ name: file.name, bitmap: await createImageBitmap(file) });
+    } catch (e) {
+      alert("Could not read " + file.name);
+    }
+  }
+  render();
+}
+
+// Draw a source bitmap into a 320x240 canvas using the chosen fit mode, over black.
+function drawFrame(canvas, bitmap, fit) {
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.imageSmoothingQuality = "high";
+  if (fit === "stretch") { ctx.drawImage(bitmap, 0, 0, W, H); return; }
+  const scale = (fit === "cover" ? Math.max : Math.min)(W / bitmap.width, H / bitmap.height);
+  const w = bitmap.width * scale, h = bitmap.height * scale;
+  ctx.drawImage(bitmap, (W - w) / 2, (H - h) / 2, w, h);
+}
+
+function rgb565Bytes(canvas) {
+  const px = canvas.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+  const out = new Uint8Array(W * H * 2);
+  for (let i = 0, o = 0; i < px.length; i += 4, o += 2) {
+    const v = ((px[i] & 0xF8) << 8) | ((px[i + 1] & 0xFC) << 3) | (px[i + 2] >> 3);
+    out[o] = v & 0xFF; out[o + 1] = v >> 8;  // little-endian, native uint16 on the ESP32
+  }
+  return out;
+}
+
+function validate() {
+  const problems = [];
+  const names = new Set();
+  for (const e of state.expressions) {
+    if (!NAME_RE.test(e.name)) problems.push("Expression names must be 1-15 characters: letters, digits, - or _.");
+    else if (names.has(e.name)) problems.push('Duplicate name "' + e.name + '".');
+    names.add(e.name);
+    if (e.frames.length === 0) problems.push((e.name || "An expression") + " has no images.");
+  }
+  if (state.expressions.length === 0) problems.push("Add at least one expression.");
+  return [...new Set(problems)];
+}
+
+function buildBin() {
+  const exprs = [...state.expressions].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const fit = $("fit").value;
+  const canvas = document.createElement("canvas");
+  let lastSlot = -1;
+  const frames = [];
+  exprs.forEach((e, ei) => e.frames.forEach((fr, fi) => {
+    drawFrame(canvas, fr.bitmap, fit);
+    const slot = ei * MAX_FRAMES + fi;
+    frames.push({ slot, data: rgb565Bytes(canvas) });
+    lastSlot = Math.max(lastSlot, slot);
+  }));
+  const bin = new Uint8Array(HEADER_BYTES + (lastSlot + 1) * SLOT_BYTES);
+  const dv = new DataView(bin.buffer);
+  bin.set([0x4E, 0x58, 0x50, 0x52]);  // "NXPR"
+  dv.setUint8(4, 1);                  // version
+  dv.setUint8(5, exprs.length);
+  dv.setUint16(6, 0, true);
+  exprs.forEach((e, i) => {
+    const base = 8 + i * 20;
+    for (let c = 0; c < e.name.length; c++) bin[base + c] = e.name.charCodeAt(c);
+    bin[base + 16] = e.frames.length;
+  });
+  for (const f of frames) bin.set(f.data, HEADER_BYTES + f.slot * SLOT_BYTES);
+  return bin;
+}
+
+function render() {
+  const list = $("list");
+  list.textContent = "";
+  const fit = $("fit").value;
+
+  state.expressions.forEach((e, idx) => {
+    const card = document.createElement("div"); card.className = "card";
+
+    const row = document.createElement("div"); row.className = "row";
+    const name = document.createElement("input");
+    name.type = "text"; name.placeholder = "name, e.g. happy"; name.value = e.name; name.maxLength = 15;
+    name.addEventListener("input", () => { e.name = name.value.trim(); updateSummary(); });
+    const pick = document.createElement("input");
+    pick.type = "file"; pick.accept = "image/*"; pick.multiple = true; pick.hidden = true;
+    pick.addEventListener("change", () => addFiles(e, pick.files));
+    const pickBtn = document.createElement("button");
+    pickBtn.textContent = "Choose images"; pickBtn.addEventListener("click", () => pick.click());
+    const rm = document.createElement("button");
+    rm.textContent = "Remove expression";
+    rm.addEventListener("click", () => { state.expressions.splice(idx, 1); render(); });
+    row.append(name, pickBtn, pick, rm);
+
+    const drop = document.createElement("div"); drop.className = "drop";
+    drop.textContent = "Drop up to " + MAX_FRAMES + " images here (" + e.frames.length + "/" + MAX_FRAMES + "). Frames play in file-name order.";
+    drop.addEventListener("dragover", (ev) => { ev.preventDefault(); drop.classList.add("over"); });
+    drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+    drop.addEventListener("drop", (ev) => { ev.preventDefault(); drop.classList.remove("over"); addFiles(e, ev.dataTransfer.files); });
+
+    const frames = document.createElement("div"); frames.className = "frames";
+    e.frames.forEach((fr, fi) => {
+      const box = document.createElement("div"); box.className = "frame";
+      const cv = document.createElement("canvas"); drawFrame(cv, fr.bitmap, fit);
+      const x = document.createElement("button"); x.textContent = "x"; x.title = "Remove image";
+      x.addEventListener("click", () => { e.frames.splice(fi, 1); render(); });
+      const cap = document.createElement("small"); cap.textContent = (fi + 1) + ". " + fr.name;
+      box.append(cv, x, cap); frames.append(box);
+    });
+
+    card.append(row, drop, frames); list.append(card);
+  });
+  $("addExpr").disabled = state.expressions.length >= MAX_EXPR;
+  updateSummary();
+}
+
+function updateSummary() {
+  const nFrames = state.expressions.reduce((n, e) => n + e.frames.length, 0);
+  const problems = validate();
+  const lastSlot = state.expressions.reduce((m, e, ei) => e.frames.length ? Math.max(m, ei * MAX_FRAMES + e.frames.length - 1) : m, -1);
+  const bytes = HEADER_BYTES + (lastSlot + 1) * SLOT_BYTES;
+  $("summary").textContent = state.expressions.length + " of " + MAX_EXPR + " expressions, " + nFrames +
+    " frames. Partition image: " + (bytes / 1048576).toFixed(1) + " MB of " + (PARTITION_BYTES / 1048576).toFixed(0) + " MB.";
+  $("problems").textContent = problems.join(" ");
+  $("build").disabled = problems.length > 0;
+}
+
+$("addExpr").addEventListener("click", addExpression);
+$("fit").addEventListener("change", render);
+$("build").addEventListener("click", () => {
+  const url = URL.createObjectURL(new Blob([buildBin()], { type: "application/octet-stream" }));
+  const a = document.createElement("a"); a.href = url; a.download = "expr.bin"; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+});
+addExpression();
+</script>
+</body>
+</html>
