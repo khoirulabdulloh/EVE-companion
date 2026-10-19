@@ -9,7 +9,7 @@ assets/expressions/
   ...
 ```
 
-- Every image must be exactly **320x240** (landscape, as shown on the display).
+- Final frames are **320x240** (landscape, as shown on the display). The web converter resizes any image; the Python script requires exactly 320x240.
 - Folder name = expression name (max 15 ASCII chars). Frames play in file-name order.
 - Easiest: open `tools/expression-converter.html` in a browser, add your images (any size, it fits them to 320x240), and download `expr.bin`. Nothing to install.
 - Or from the command line: `tools/make_expr_bin.py` (needs Pillow). Both produce the same file.
