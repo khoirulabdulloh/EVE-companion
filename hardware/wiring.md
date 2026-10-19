@@ -49,7 +49,7 @@ flowchart LR
   VISION -->|"UART TX -> Main RX"| UART
 ```
 
-## 2. Proposed Main board pin map
+## 2. Proposed Main board pin map: ESP32-S3 N16R8 variant
 
 | Function | Signal | GPIO | Notes |
 |---|---|---|---|
@@ -74,6 +74,42 @@ flowchart LR
 | | UART1 TX | 41 | To Vision RX |
 
 Unused and reserved: GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB), 26–37 (flash/PSRAM), 43/44 (UART0 console), 48 (onboard RGB LED). Battery voltage is read over I2C by the INA219, so no ADC pin is used; the optional divider backup (100 kΩ + 33 kΩ) would take one of GPIO 1–10, which are all allocated above, so it needs a re-plan if wanted.
+
+## 2b. Proposed Main board pin map: classic ESP32 variant (ESP32-WROOM-32 DevKit)
+
+Alternative Main board for builds that use the plain ESP32 module (30/38-pin DevKit, pinout as in the user's photo). Everything else in this file (power, I2C addresses, peripherals, Vision link) is identical; only the GPIO numbers differ, and the overview diagram's GPIO labels are the S3 ones.
+
+Constraints applied: no GPIO 6–11 (internal flash), GPIO 34/35/36/39 are input-only and have no internal pull-up, avoid GPIO 12 (strapping, must be low at boot), avoid 0/2 (strapping and boot LED), GPIO 1/3 stay on the USB console. No ADC2 while WiFi is active; no analog pin is used.
+
+| Function | Signal | GPIO | Notes |
+|---|---|---|---|
+| I2C bus | SDA | 21 | Default I2C pins |
+| | SCL | 22 | |
+| Display ST7789 (SPI, VSPI) | SCLK | 18 | |
+| | MOSI (SDA/DIN) | 23 | |
+| | CS | 5 | Strapping pin, but only affects boot while held low; OK for CS |
+| | DC | 4 | |
+| | RST | 15 | Strapping pin, pulled high at boot; OK for a reset line |
+| | BL | n/a | Tie to 3.3 V (no pin left; add a pin or transistor later if dimming is wanted) |
+| Mic INMP441 (I2S0 in) | SCK | 26 | L/R pin to GND |
+| | WS | 25 | |
+| | SD | 33 | |
+| Amp MAX98357A (I2S1 out) | BCLK | 27 | |
+| | LRC | 14 | Outputs a PWM burst at boot; amp SD pin should not be tied to a boot-time load (keep amp enabled by its own pull-up) |
+| | DIN | 13 | |
+| Touch TTP223 | pad 1, 2, 3 | 34, 35, 39 | Input-only pins suit the TTP223's push-pull output; no pull-up needed |
+| LED rings WS2812B | DIN | 32 | Via level shifter, or 330 ohm series and short wire |
+| Servo driver | PCA9685 OE | 19 | Pull high to disable outputs |
+| Vision link | UART2 RX | 16 | From Vision TX |
+| | UART2 TX | 17 | To Vision RX (fine on WROOM-32; GPIO 16/17 are PSRAM pins only on WROVER modules, so do not use a WROVER board with this map) |
+
+Spare: GPIO 36 (input-only). Reserved: 0, 2, 12 (strapping), 1, 3 (console), 6–11 (flash).
+
+Differences from the S3 build that affect the plan:
+- **No PSRAM, less RAM.** Audio buffering and WebSocket streaming should still fit, but this has not been checked.
+- **Wake word (decision D5).** ESP-SR wake-word support is built around the S3; on the classic ESP32 it may be unavailable or weaker. This is a risk for Phase 1 on this board. I have not changed D5; options are a push-to-talk/touch trigger or detecting the wake word on the backend.
+- **Eye animation (30 fps target)** has not been measured on either board.
+- Power is the same: 5 V from the logic rail into VIN. The Vision board stays an ESP32-S3.
 
 ## 3. Power wiring rules
 
