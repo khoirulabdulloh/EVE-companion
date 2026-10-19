@@ -66,7 +66,7 @@ Full list with quantities and estimated cost: [PARTLIST.md](PARTLIST.md).
 ## Repository layout (planned)
 
 ```
-NOVA Companion Robot/
+EVE Companion Robot/
 ├── README.md / README.id.md
 ├── CLAUDE.md          # Context for Claude Code
 ├── PLAN.md            # Roadmap and decisions

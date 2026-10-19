@@ -68,7 +68,7 @@ Daftar lengkap beserta jumlah dan estimasi biaya: [PARTLIST.md](PARTLIST.md).
 ## Struktur repositori (rencana)
 
 ```
-NOVA Companion Robot/
+EVE Companion Robot/
 ├── README.md / README.id.md
 ├── CLAUDE.md          # Konteks untuk Claude Code
 ├── PLAN.md            # Roadmap dan keputusan
