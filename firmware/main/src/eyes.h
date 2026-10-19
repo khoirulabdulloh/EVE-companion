@@ -13,6 +13,8 @@ class Eyes {
   void blink();                      // start a blink now
   void update(uint32_t nowMs);       // call every loop; redraws only when something changed
   float lastFrameMs() const { return lastFrameMs_; }
+  Adafruit_ST7789& tft() { return tft_; }
+  void invalidate() { drawnHeight_ = -1; }  // force a redraw (e.g. after drawing an image)
 
  private:
   void drawEye(int eyeIndex, int offsetX, int offsetY, int height);
