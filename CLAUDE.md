@@ -71,7 +71,15 @@ Adapted from the "Karpathy guidelines" ([forrestchang/andrej-karpathy-skills](ht
 
 ## Commands
 
-TBD. Fill in once projects exist (PlatformIO build/upload/monitor per board, backend run/test).
+Firmware (`firmware/main`, envs `nova_s3` and `nova_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking, so point PlatformIO at a short core dir:
+
+```powershell
+$env:PLATFORMIO_CORE_DIR='C:\pio'; pio run -e nova_s3      # or nova_esp32
+```
+
+Upload/monitor: `pio run -e <env> -t upload`, `pio device monitor` (not yet run: needs a board).
+
+Backend: config only so far. `PYTHONPATH=backend python -c "from nova_backend.config import load_settings; print(load_settings())"`. Run and test commands TBD.
 
 ## Definition of done (any task)
 

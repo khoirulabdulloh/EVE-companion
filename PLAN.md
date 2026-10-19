@@ -29,7 +29,7 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 Hardware: ESP32-S3 Main, display, INMP441, MAX98357A, speaker (USB powered, breadboard). ~AED 160.
 
 Tasks
-- [ ] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example`
+- [x] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example` (firmware builds for both boards; nothing run on hardware yet)
 - [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
 - [ ] Display driver + eye renderer (neutral, blink, look-at)
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
