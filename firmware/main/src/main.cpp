@@ -5,7 +5,7 @@
 
 #include "eyes.h"
 #include "pins.h"
-#if defined(NOVA_BOARD_S3)
+#if defined(EVE_BOARD_S3)
 #include "expressions.h"
 Expressions expressions;
 int demoExpression = 0;
@@ -20,11 +20,11 @@ uint32_t nextReportMs = 0;
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.printf("NOVA Main boot | chip: %s\n", ESP.getChipModel());
+  Serial.printf("EVE Main boot | chip: %s\n", ESP.getChipModel());
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-#if defined(NOVA_BOARD_S3)
+#if defined(EVE_BOARD_S3)
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
@@ -32,7 +32,7 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-#if defined(NOVA_BOARD_S3)
+#if defined(EVE_BOARD_S3)
   if (expressions.count() > 0 && now >= nextExpressionMs) {
     const int frames = expressions.frameCount(demoExpression);
     const uint32_t t0 = millis();

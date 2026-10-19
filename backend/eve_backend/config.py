@@ -14,7 +14,7 @@ class Settings:
 def load_settings() -> Settings:
     return Settings(
         openai_api_key=os.environ.get("OPENAI_API_KEY", ""),
-        realtime_model=os.environ.get("NOVA_REALTIME_MODEL", ""),
-        host=os.environ.get("NOVA_BACKEND_HOST", "0.0.0.0"),
-        port=int(os.environ.get("NOVA_BACKEND_PORT", "8765")),
+        realtime_model=os.environ.get("EVE_REALTIME_MODEL", ""),
+        host=os.environ.get("EVE_BACKEND_HOST", "0.0.0.0"),
+        port=int(os.environ.get("EVE_BACKEND_PORT", "8765")),
     )

@@ -1,4 +1,4 @@
-# NOVA — Project Plan
+# EVE — Project Plan
 
 Last updated: 2026-10-06 · Status: planning
 
@@ -65,7 +65,7 @@ Tasks
 
 Acceptance
 - No ESP32 resets when servos move on their own supply.
-- Shake triggers reaction reliably; NOVA's own movement does not.
+- Shake triggers reaction reliably; EVE's own movement does not.
 - Touch and ToF events produce consistent reactions.
 
 ## Phase 3 — Vision and memory
@@ -124,7 +124,7 @@ Acceptance
 - Exact Waveshare display model/size and its pinout
 - Whether to use one or two microphones
 - Cell choice (protected 18650 vs LiPo 2S) and exact BMS model
-- Persona and system prompt for NOVA
+- Persona and system prompt for EVE
 - Where the backend runs (PC on the same network for the prototype, or cloud later)
 - License
 
@@ -132,7 +132,7 @@ Acceptance
 
 | Milestone | Definition |
 |---|---|
-| M1 | NOVA talks and emotes on the desk (end of Phase 1) |
-| M2 | NOVA moves and reacts to touch/shake (end of Phase 2) |
-| M3 | NOVA recognizes and remembers people (end of Phase 3) |
+| M1 | EVE talks and emotes on the desk (end of Phase 1) |
+| M2 | EVE moves and reacts to touch/shake (end of Phase 2) |
+| M3 | EVE recognizes and remembers people (end of Phase 3) |
 | M4 | Portable battery-powered prototype in enclosure (end of Phase 4) |

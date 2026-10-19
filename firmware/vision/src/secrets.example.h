@@ -5,9 +5,9 @@
 #define WIFI_SSID ""  // empty: start access point AP_SSID instead of joining a network
 #define WIFI_PASS ""
 
-#define AP_SSID "NOVA-Vision"
-#define AP_PASS "nova-setup"  // at least 8 characters
+#define AP_SSID "EVE-Vision"
+#define AP_PASS "eve-setup"  // at least 8 characters
 
 // Dashboard login (HTTP basic auth). Change before using on a shared network.
-#define DASH_USER "nova"
+#define DASH_USER "eve"
 #define DASH_PASS "change-me"

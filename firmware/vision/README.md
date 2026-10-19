@@ -1,4 +1,4 @@
-# NOVA Vision firmware
+# EVE Vision firmware
 
 Firmware for the Vision board (Freenove ESP32-S3-WROOM CAM). It runs face detection and recognition on the board, serves a local dashboard for teaching faces, and sends events to the Main board over UART.
 
@@ -15,15 +15,15 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
 
-Without `src/secrets.h` the board starts its own access point `NOVA-Vision` (password `nova-setup`) and the dashboard is at `http://192.168.4.1/` with user `nova`, password `change-me`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
+Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `eve`, password `change-me`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
 
 ## Ports on the Freenove board
 
-The board has two USB-C ports. The **USB-UART** port (CH343) is for flashing and logs. The **USB-OTG** port (native USB, GPIO 19/20) is the webcam. Webcam apps on the PC show "NOVA Vision"; frames only appear while the preview is on.
+The board has two USB-C ports. The **USB-UART** port (CH343) is for flashing and logs. The **USB-OTG** port (native USB, GPIO 19/20) is the webcam. Webcam apps on the PC show "EVE Vision"; frames only appear while the preview is on.
 
 ## Build and flash
 
-From PowerShell. ESP-IDF's component manager unpacks components inside the project folder and the OneDrive path is too long for Windows, so `build.ps1` mirrors the project to `C:\pio\nova-vision` and runs PlatformIO there:
+From PowerShell. ESP-IDF's component manager unpacks components inside the project folder and the OneDrive path is too long for Windows, so `build.ps1` mirrors the project to `C:\pio\eve-vision` and runs PlatformIO there:
 
 ```powershell
 .\build.ps1                                   # build (first run downloads ESP-IDF)

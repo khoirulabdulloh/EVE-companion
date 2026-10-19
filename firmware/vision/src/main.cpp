@@ -1,4 +1,4 @@
-// NOVA Vision board: camera, on-device face detection and recognition,
+// EVE Vision board: camera, on-device face detection and recognition,
 // local enrollment dashboard, events to the Main board over UART.
 #include <cstring>
 
@@ -66,7 +66,7 @@ static void wifi_start() {
 }
 
 extern "C" void app_main() {
-  ESP_LOGI(TAG, "NOVA Vision boot");
+  ESP_LOGI(TAG, "EVE Vision boot");
   esp_err_t err = nvs_flash_init();
   if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
     ESP_ERROR_CHECK(nvs_flash_erase());

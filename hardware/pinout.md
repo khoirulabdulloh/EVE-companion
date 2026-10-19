@@ -1,4 +1,4 @@
-# NOVA — Main Board Pinout
+# EVE — Main Board Pinout
 
 Authoritative pin assignments for the Main board, approved by the user on 2026-10-19. Two Main board variants are supported; build and wire one of them. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
 

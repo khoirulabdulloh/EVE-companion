@@ -1,4 +1,4 @@
-# NOVA — Parts List (Bill of Materials)
+# EVE — Parts List (Bill of Materials)
 
 Prices are rough estimates in AED (UAE retailers/AliExpress) and will vary. Status: ☐ to buy · ☑ owned.
 

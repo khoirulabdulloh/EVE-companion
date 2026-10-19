@@ -35,7 +35,7 @@ static bool authorized(httpd_req_t *req) {
     return true;
   }
   httpd_resp_set_status(req, "401 Unauthorized");
-  httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"NOVA Vision\"");
+  httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"EVE Vision\"");
   httpd_resp_send(req, "Login required", HTTPD_RESP_USE_STRLEN);
   return false;
 }

@@ -1,4 +1,4 @@
-# NOVA — Wiring Diagram (DRAFT)
+# EVE — Wiring Diagram (DRAFT)
 
 Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are in pinout.md (UART1: Vision TX 42 → Main RX, Vision RX 41 ← Main TX).
 

@@ -1,7 +1,7 @@
 // Main board pin map. Source of truth: hardware/pinout.md. Keep the two in sync.
 #pragma once
 
-#if defined(NOVA_BOARD_S3)  // Variant A: ESP32-S3 N16R8
+#if defined(EVE_BOARD_S3)  // Variant A: ESP32-S3 N16R8
 constexpr int PIN_I2C_SDA = 8;
 constexpr int PIN_I2C_SCL = 9;
 constexpr int PIN_TFT_CS = 10;
@@ -24,7 +24,7 @@ constexpr int PIN_SERVO_OE = 38;
 constexpr int PIN_VISION_RX = 40;
 constexpr int PIN_VISION_TX = 41;
 
-#elif defined(NOVA_BOARD_ESP32)  // Variant B: classic ESP32-WROOM-32
+#elif defined(EVE_BOARD_ESP32)  // Variant B: classic ESP32-WROOM-32
 constexpr int PIN_I2C_SDA = 21;
 constexpr int PIN_I2C_SCL = 22;
 constexpr int PIN_TFT_CS = 5;
@@ -48,5 +48,5 @@ constexpr int PIN_VISION_RX = 16;
 constexpr int PIN_VISION_TX = 17;
 
 #else
-#error "Select a board environment: nova_s3 or nova_esp32"
+#error "Select a board environment: eve_s3 or eve_esp32"
 #endif

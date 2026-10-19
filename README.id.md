@@ -1,10 +1,10 @@
-# NOVA — Teman Robot yang Ramah
+# EVE — Teman Robot yang Ramah
 
 > *Robot kecil dengan kepribadian besar.*
 
 🇬🇧 English: [README.md](README.md)
 
-NOVA adalah robot pendamping sosial berukuran meja yang dirancang untuk mendengarkan, memahami, dan menceriakan hari Anda. NOVA bisa mengobrol, mengenali wajah yang dikenal, mengingat interaksi sebelumnya, menunjukkan emosi lewat mata animasi, dan merespons sentuhan serta gerakan.
+EVE adalah robot pendamping sosial berukuran meja yang dirancang untuk mendengarkan, memahami, dan menceriakan hari Anda. EVE bisa mengobrol, mengenali wajah yang dikenal, mengingat interaksi sebelumnya, menunjukkan emosi lewat mata animasi, dan merespons sentuhan serta gerakan.
 
 **Status:** Perencanaan / pra-prototype (Fase 1 belum dimulai). Lihat [PLAN.md](PLAN.md).
 
@@ -21,7 +21,7 @@ NOVA adalah robot pendamping sosial berukuran meja yang dirancang untuk mendenga
 | Mengingat orang | Memori per orang (nama, preferensi, ringkasan percakapan) disimpan di backend |
 | Respons emosional | Mata animasi: senang, bicara, penasaran, sedih, semangat, mengantuk, pusing |
 | Gerakan kepala | Servo yaw + pitch, mengikuti wajah |
-| Sensor sentuh | Pad sentuh kapasitif (usap NOVA) |
+| Sensor sentuh | Pad sentuh kapasitif (usap EVE) |
 | Deteksi guncangan / diangkat / jatuh | IMU MPU6050 |
 | Perilaku idle | Berkedip, melihat sekeliling, tertidur |
 | Portabel | Baterai Li-ion 2S, pengisian USB-C |

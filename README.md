@@ -1,10 +1,10 @@
-# NOVA — Your Friendly Companion
+# EVE — Your Friendly Companion
 
 > *A small robot with a big personality.*
 
 🇮🇩 Bahasa Indonesia: [README.id.md](README.id.md)
 
-NOVA is a desktop social companion robot designed to listen, understand, and brighten your day. It talks with you, recognizes familiar faces, remembers past interactions, shows emotions through animated eyes, and reacts to touch and motion.
+EVE is a desktop social companion robot designed to listen, understand, and brighten your day. It talks with you, recognizes familiar faces, remembers past interactions, shows emotions through animated eyes, and reacts to touch and motion.
 
 **Status:** Planning / pre-prototype (Phase 1 not started). See [PLAN.md](PLAN.md).
 
@@ -19,7 +19,7 @@ NOVA is a desktop social companion robot designed to listen, understand, and bri
 | Remembers people | Per-person memory (name, preferences, conversation summaries) stored in the backend |
 | Emotional responses | Animated eyes: happy, talking, curious, sad, excited, sleepy, dizzy |
 | Head movement | Yaw + pitch servos, follows faces |
-| Touch sensing | Capacitive touch pads (pet NOVA) |
+| Touch sensing | Capacitive touch pads (pet EVE) |
 | Shake / pick-up / fall detection | MPU6050 IMU |
 | Idle behaviors | Blinking, looking around, falling asleep |
 | Portable | 2S Li-ion battery, USB-C charging |
