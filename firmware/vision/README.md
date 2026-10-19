@@ -1,0 +1,70 @@
+# NOVA Vision firmware
+
+Firmware for the Vision board (Freenove ESP32-S3-WROOM CAM). It runs face detection and recognition on the board, serves a local dashboard for teaching faces, and sends events to the Main board over UART.
+
+Status (2026-10-19): flashed to the user's board over COM15. It boots, finds the OV3660 camera and 8 MB PSRAM, loads both face models, starts the access point, dashboard and USB webcam. Face detection and recognition, the dashboard in a browser, the USB webcam on a PC and the UART link to Main are **not yet tested**.
+
+The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in PARTLIST), so the build targets 8 MB.
+
+## What it does
+
+- **Camera:** 320x240 RGB565, frame buffers in PSRAM.
+- **Faces:** esp-dl models from Espressif's component registry: `human_face_detect` (MSR+MNP) every frame, `human_face_recognition` (MFN, about 250 ms per face) on a new face and then once a second. Only the largest face is recognized.
+- **Store:** names and face embeddings (no images) in the `storage` flash partition (FAT, mounted at `/faces`). Deleting a person rewrites the file after zero-filling the old one. This is best effort: flash wear levelling can keep old sectors until they are reused. For a full wipe, erase the partition (see below).
+- **Dashboard:** `http://<board-ip>/`, HTTP basic auth. Shows who is in view, toggles the preview, enrolls samples, deletes one person or everyone.
+- **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
+- **UART link:** events to Main, commands from Main. No video.
+
+Without `src/secrets.h` the board starts its own access point `NOVA-Vision` (password `nova-setup`) and the dashboard is at `http://192.168.4.1/` with user `nova`, password `change-me`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
+
+## Ports on the Freenove board
+
+The board has two USB-C ports. The **USB-UART** port (CH343) is for flashing and logs. The **USB-OTG** port (native USB, GPIO 19/20) is the webcam. Webcam apps on the PC show "NOVA Vision"; frames only appear while the preview is on.
+
+## Build and flash
+
+From PowerShell. ESP-IDF's component manager unpacks components inside the project folder and the OneDrive path is too long for Windows, so `build.ps1` mirrors the project to `C:\pio\nova-vision` and runs PlatformIO there:
+
+```powershell
+.\build.ps1                                   # build (first run downloads ESP-IDF)
+.\build.ps1 -t upload --upload-port COM15     # flash via the USB-UART port
+.\build.ps1 -t monitor --monitor-port COM15   # logs, including the dashboard address
+```
+
+`components/usb_device_uvc` is a vendored copy of Espressif's component, patched so PlatformIO compiles it (see its CMakeLists.txt).
+
+To wipe all enrolled faces from flash completely: `pio pkg exec -p tool-esptoolpy -- esptool.py erase_region 0x700000 0x100000` (see `partitions.csv`).
+
+## UART protocol
+
+UART1, 115200 8N1, 3.3 V. Vision TX = GPIO 42 to Main RX, Vision RX = GPIO 41 from Main TX (pins in `hardware/pinout.md`). One JSON object per line, ending with `\n`.
+
+Vision to Main:
+
+| Message | When |
+|---|---|
+| `{"t":"face","id":"ahmed","conf":0.82,"x":0.41,"y":0.58}` | A face is in view, at most every 200 ms. `id` is `"unknown"` below the match threshold. `x`, `y` are the face centre, 0..1 from the top-left of the image. |
+| `{"t":"lost"}` | No face for 1 s. |
+| `{"t":"enrolled","id":"ahmed","ok":true}` | An enrollment sample was stored (or failed). |
+| `{"t":"hb","up":123,"people":3,"stream":false}` | Heartbeat, every second. Main should treat about 3 s without one as "Vision offline". |
+| `{"t":"ack","cmd":"forget","ok":true}` | Reply to a command. |
+| `{"t":"people","ids":["ahmed","sara"]}` | Reply to `list`. |
+| `{"t":"pong"}` / `{"t":"err","msg":"..."}` | Reply to `ping` / bad input. |
+
+Main to Vision:
+
+| Command | Effect |
+|---|---|
+| `{"cmd":"enroll","id":"ahmed"}` | Store one sample from the next frame with exactly one face. Repeat 3 to 5 times. |
+| `{"cmd":"forget","id":"ahmed"}` | Delete all samples for that person ("forget me"). |
+| `{"cmd":"forget_all"}` | Delete everyone. |
+| `{"cmd":"stream","on":true}` | Preview on or off. |
+| `{"cmd":"list"}` / `{"cmd":"ping"}` | List names / liveness check. |
+
+Names: 1 to 31 characters, letters, digits, space, `-` or `_`; `unknown` is reserved.
+
+## Tuning (src/config.h)
+
+- `FACE_MATCH_THRESHOLD` (0.55): cosine similarity needed to accept a match. Raise it if strangers get named, lower it if enrolled people show as unknown. Record test results in `docs/` (PLAN.md Phase 3 acceptance).
+- If detection never fires on real hardware, the RGB565 byte order may be the cause: try `DL_IMAGE_PIX_TYPE_RGB565LE` in `faces.cpp`.
+- If the image is upside down, set `set_vflip` on the sensor in `camera.cpp`.

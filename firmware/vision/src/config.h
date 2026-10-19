@@ -1,0 +1,35 @@
+// Vision board settings. Pin source of truth: hardware/pinout.md.
+#pragma once
+
+// Camera (OV2640/OV3660 on the Freenove board). Fixed by the board; taken from
+// Freenove's camera_pins.h, model CAMERA_MODEL_ESP32S3_EYE.
+#define CAM_PIN_XCLK 15
+#define CAM_PIN_SIOD 4
+#define CAM_PIN_SIOC 5
+#define CAM_PIN_D7 16  // Y9
+#define CAM_PIN_D6 17  // Y8
+#define CAM_PIN_D5 18  // Y7
+#define CAM_PIN_D4 12  // Y6
+#define CAM_PIN_D3 10  // Y5
+#define CAM_PIN_D2 8   // Y4
+#define CAM_PIN_D1 9   // Y3
+#define CAM_PIN_D0 11  // Y2
+#define CAM_PIN_VSYNC 6
+#define CAM_PIN_HREF 7
+#define CAM_PIN_PCLK 13
+
+// Link to the Main board (UART1). Cross-wired: Vision TX -> Main RX (GPIO 40),
+// Vision RX <- Main TX (GPIO 41).
+#define LINK_TX_PIN 42
+#define LINK_RX_PIN 41
+#define LINK_BAUD 115200
+
+// Face recognition tuning. Cosine similarity, 0..1; raise to cut false accepts.
+#define FACE_MATCH_THRESHOLD 0.55f
+#define RECOGNIZE_INTERVAL_MS 1000  // re-check identity while a face stays in view
+#define FACE_EVENT_INTERVAL_MS 200  // "face" events to Main, for head tracking
+#define FACE_LOST_MS 1000           // no face this long -> "lost" event
+#define HEARTBEAT_MS 1000
+
+#define WEB_PORT 80
+#define STREAM_PORT 81

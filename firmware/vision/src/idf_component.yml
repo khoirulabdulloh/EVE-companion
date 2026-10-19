@@ -1,0 +1,6 @@
+dependencies:
+  idf: ">=5.3"
+  espressif/esp32-camera: "~2.1.8"
+  # Pulls in espressif/human_face_detect and espressif/esp-dl.
+  espressif/human_face_recognition: "~0.3.2"
+  # usb_device_uvc is vendored in components/ (patched for PlatformIO).

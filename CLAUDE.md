@@ -18,10 +18,10 @@ NOVA is a desktop social companion robot (prototype product). Two ESP32-S3 board
 ## Architecture (decided)
 
 - **Main board:** ESP32-S3 DevKitC-1 N16R8. Owns display, audio (I2S), servos (via PCA9685), sensors, LEDs, emotion state machine, WiFi/WebSocket to backend.
-- **Vision board:** Freenove ESP32-S3-WROOM CAM (N16R8). Owns camera, face detection/recognition (ESP-WHO/ESP-DL). Sends compact events to Main over UART, e.g. `{"id":"ahmed","x":0.4,"y":0.6}`. No video leaves the board.
+- **Vision board:** Freenove ESP32-S3-WROOM CAM (N16R8). Owns camera, face detection/recognition (ESP-WHO/ESP-DL). Sends compact events to Main over UART, e.g. `{"t":"face","id":"ahmed","conf":0.82,"x":0.4,"y":0.6}` (protocol in `firmware/vision/README.md`). No video leaves the board, except an optional preview (WiFi MJPEG and USB webcam) that is off by default and meant for setup and enrollment.
 - **Backend:** Python. Bridges Main ↔ OpenAI Realtime API over WebSocket, holds persona and per-person memory (SQLite). The OpenAI API key lives **only** in the backend `.env`.
 - **LLM provider:** OpenAI Realtime. Keep the provider behind an interface so it can be swapped (Gemini Live, Claude pipeline) via config. Model name is configuration, not hardcoded.
-- **Toolchain:** PlatformIO, Arduino framework for both firmwares (revisit ESP-IDF only if a hard limit is hit).
+- **Toolchain:** PlatformIO. Main uses the Arduino framework. Vision uses ESP-IDF, because the esp-dl face models and the USB webcam (UVC) component exist only for ESP-IDF (PLAN.md D13).
 
 ## Planned repository layout
 
@@ -77,6 +77,8 @@ Firmware (`firmware/main`, envs `nova_s3` and `nova_esp32`). On Windows run from
 $env:PLATFORMIO_CORE_DIR='C:\pio'; $env:PLATFORMIO_LIBDEPS_DIR='C:\pio\libdeps'; $env:PLATFORMIO_BUILD_DIR='C:\pio\build'
 pio run -e nova_s3      # or nova_esp32
 ```
+
+Vision firmware (`firmware/vision`, env `nova_vision`, ESP-IDF): run `firmware\vision\build.ps1`. It mirrors the project to `C:\pio\nova-vision` because ESP-IDF's component paths exceed the Windows path limit under OneDrive. PlatformIO arguments pass through, e.g. `.\build.ps1 -t upload --upload-port COM15`. The user's Vision board is on COM15 and has 8 MB flash (not 16 MB).
 
 Upload/monitor: `pio run -e <env> -t upload`, `pio device monitor` (not yet run: needs a board).
 

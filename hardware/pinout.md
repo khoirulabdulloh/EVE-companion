@@ -4,7 +4,7 @@ Authoritative pin assignments for the Main board, approved by the user on 2026-1
 
 Display: 2" ST7789V module, 240x320, mounted landscape (firmware uses rotation 1).
 
-Not yet assigned: Vision board (Freenove ESP32-S3-WROOM CAM) UART pins; confirm against Freenove's pinout first. Not tested on hardware.
+Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not tested on hardware.
 
 ## Variant A: ESP32-S3 N16R8 (DevKitC-1)
 
@@ -67,3 +67,22 @@ Differences from the S3 build that affect the plan:
 - **Wake word (decision D5).** ESP-SR wake-word support is built around the S3; on the classic ESP32 it may be unavailable or weaker. This is a risk for Phase 1 on this board. I have not changed D5; options are a push-to-talk/touch trigger or detecting the wake word on the backend.
 - **Eye animation (30 fps target)** has not been measured on either board.
 - Power is the same: 5 V from the logic rail into VIN. The Vision board stays an ESP32-S3.
+
+## Vision board: Freenove ESP32-S3-WROOM CAM
+
+The unit on hand reports 8 MB flash, 8 MB octal PSRAM and an OV3660 camera.
+
+Camera and SD pins are fixed by the board; they are taken from Freenove's own sketches (`camera_pins.h`, model `CAMERA_MODEL_ESP32S3_EYE`, and the SDMMC example). The UART link pins were proposed on 2026-10-19 and the user approved the plan; check them against the board's silkscreen before wiring. Not tested on hardware.
+
+| Function | Signal | GPIO | Notes |
+|---|---|---|---|
+| Camera (fixed) | XCLK / SIOD / SIOC | 15 / 4 / 5 | SCCB (I2C) to the sensor |
+| | D0–D7 (Y2–Y9) | 11, 9, 8, 10, 12, 18, 17, 16 | |
+| | VSYNC / HREF / PCLK | 6 / 7 / 13 | |
+| SD card (fixed, unused) | CMD / CLK / D0 | 38 / 39 / 40 | Not used by the firmware; faces are stored in flash |
+| Link to Main | UART1 TX | 42 | To Main RX (Variant A GPIO 40, Variant B GPIO 16) |
+| | UART1 RX | 41 | From Main TX (Variant A GPIO 41, Variant B GPIO 17) |
+| USB-OTG port | D− / D+ | 19 / 20 | USB webcam (UVC) |
+| Onboard RGB LED | WS2812 | 48 | Not used yet |
+
+Common ground between the two boards is required. Reserved: 0, 3, 45, 46 (strapping), 26–37 (flash/PSRAM), 43/44 (UART0 via the CH343 USB-UART port: flashing and logs).

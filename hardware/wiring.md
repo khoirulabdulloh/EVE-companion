@@ -1,6 +1,6 @@
 # NOVA — Wiring Diagram (DRAFT)
 
-Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are not assigned yet (see the end of this file).
+Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are in pinout.md (UART1: Vision TX 42 → Main RX, Vision RX 41 ← Main TX).
 
 Constraints applied (from CLAUDE.md): no GPIO 26–37 (flash/octal PSRAM), no GPIO 19/20 (USB), avoid strapping pins 0/3/45/46, ADC1 only (GPIO 1–10) if analog is needed. All ESP32 signals are 3.3 V.
 
@@ -131,6 +131,5 @@ Differences from the S3 build that affect the plan:
 
 ## 5. Not yet decided
 
-- **Vision board pins.** Camera pins are fixed by the Freenove board; the free pins for UART TX/RX must be read from Freenove's pinout and confirmed before wiring.
 - **Exact display model** (open question in PLAN.md); the SPI pins above assume a standard 7-pin ST7789 module.
 - IMU interrupt, ToF XSHUT/INT, and touch-pad pin changes can be added once the user approves the base map.

@@ -23,6 +23,7 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 | D9 | Display: Waveshare ST7789 SPI | Fast enough for eye animation | Resolution/size needs change |
 | D10 | MPU6050 on body frame for shake/pick-up/fall | Cheap, I2C | Clone chip incompatibility → adjust driver |
 | D11 | Charge only while robot is switched off (prototype) | Charger has no power-path | Add power-path circuit later |
+| D13 | Vision firmware on ESP-IDF (Main stays Arduino); recognition on-device with esp-dl; optional preview (WiFi MJPEG + USB webcam) off by default | esp-dl face models and the UVC webcam component exist only for ESP-IDF; Arduino-ESP32 3.x dropped face recognition. Approved by the user 2026-10-19 | Accuracy too low, or ESP-IDF slows development too much |
 
 ## Phase 1 — Eyes + voice conversation
 
@@ -72,10 +73,10 @@ Acceptance
 Hardware: Freenove ESP32-S3-WROOM CAM (N16R8).
 
 Tasks
-- [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL)
-- [ ] UART protocol Vision → Main (event schema, heartbeat)
-- [ ] Face enrollment flow (name via voice, stored in flash)
-- [ ] Face recognition with confidence threshold and "unknown person" handling
+- [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL) — code written in `firmware/vision` (esp-dl, local dashboard, WiFi/USB preview); builds, not run on hardware
+- [ ] UART protocol Vision → Main (event schema, heartbeat) — schema in `firmware/vision/README.md`, Vision side written; Main side not yet
+- [ ] Face enrollment flow (name via voice, stored in flash) — dashboard and UART `enroll` command written; voice flow not yet
+- [ ] Face recognition with confidence threshold and "unknown person" handling — written (threshold 0.55, untuned)
 - [ ] Head follows face (x/y → servo targets)
 - [ ] Backend memory: SQLite `people`, `facts`, `conversation_summaries`
 - [ ] Greeting by name and recall of past topics

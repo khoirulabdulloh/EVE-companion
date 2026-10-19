@@ -26,3 +26,7 @@ graphify-out/.graphify_*.json
 Thumbs.db
 desktop.ini
 .vscode/
+
+# ESP-IDF (firmware/vision): downloaded components and generated config
+managed_components/
+sdkconfig.nova_vision

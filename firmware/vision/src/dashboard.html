@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA Vision</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#677084; --line:#dde1e8; --accent:#2f6fde; --danger:#c43c3c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2128; --text:#e7eaf0; --muted:#9aa3b5; --line:#2f3540; --accent:#6c9cf0; --danger:#e06a6a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input { flex:1; min-width:140px; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  button { padding:8px 12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button.ghost { background:transparent; color:var(--danger); border:1px solid var(--danger); }
+  #preview { width:100%; max-width:320px; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:6px 0; border-top:1px solid var(--line); }
+  td:last-child { text-align:right; }
+  #seen { font-size:18px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>NOVA Vision</h1>
+
+  <section>
+    <h2>Now seeing</h2>
+    <div id="seen">-</div>
+    <div class="muted" id="meta"></div>
+  </section>
+
+  <section>
+    <h2>Camera preview</h2>
+    <div class="row">
+      <button id="toggle">Turn preview on</button>
+      <span class="muted">Off by default. While on, video leaves the board (WiFi and USB webcam).</span>
+    </div>
+    <img id="preview" alt="" hidden>
+  </section>
+
+  <section>
+    <h2>Teach a face</h2>
+    <p class="muted">Only enroll people who have agreed. One face in view, good light. Add 3 to 5 samples per person, turning the head slightly between them.</p>
+    <div class="row">
+      <input id="name" maxlength="31" placeholder="Name, e.g. ahmed">
+      <button id="enroll">Add sample</button>
+    </div>
+    <p class="muted" id="enrollMsg"></p>
+  </section>
+
+  <section>
+    <h2>Known people</h2>
+    <table id="people"></table>
+    <p class="muted" id="empty">Nobody enrolled yet.</p>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="forgetAll">Delete everyone</button>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let streamOn = false, token = '', port = 81;
+
+async function post(path) {
+  const r = await fetch(path, { method: 'POST' });
+  return r.json();
+}
+
+function showPreview() {
+  const img = $('preview');
+  if (streamOn && img.hidden) {
+    img.src = `${location.protocol}//${location.hostname}:${port}/stream?t=${token}`;
+    img.hidden = false;
+  } else if (!streamOn && !img.hidden) {
+    img.removeAttribute('src');
+    img.hidden = true;
+  }
+  $('toggle').textContent = streamOn ? 'Turn preview off' : 'Turn preview on';
+}
+
+function renderPeople(people) {
+  const t = $('people');
+  t.textContent = '';
+  for (const p of people) {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = `${p.id} (${p.samples} sample${p.samples === 1 ? '' : 's'})`;
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    b.textContent = 'Forget';
+    b.onclick = async () => {
+      if (confirm(`Delete all face data for ${p.id}?`)) {
+        await post(`/api/forget?name=${encodeURIComponent(p.id)}`);
+        refresh();
+      }
+    };
+    tr.insertCell().appendChild(b);
+  }
+  $('empty').hidden = people.length > 0;
+}
+
+async function refresh() {
+  try {
+    const s = await (await fetch('/api/status')).json();
+    $('seen').textContent = s.present ? `${s.id || '...'}${s.id && s.id !== 'unknown' ? ` (${s.conf.toFixed(2)})` : ''}` : 'Nobody';
+    $('meta').textContent = `${s.faces} face(s) in frame, ${s.fps.toFixed(1)} fps, up ${s.uptime}s`;
+    $('enrollMsg').textContent = s.enroll;
+    streamOn = s.stream; token = s.token; port = s.stream_port;
+    showPreview();
+    renderPeople(s.people);
+  } catch (e) {
+    $('meta').textContent = 'Board not reachable';
+  }
+}
+
+$('toggle').onclick = async () => { await post(`/api/stream?on=${streamOn ? 0 : 1}`); refresh(); };
+$('enroll').onclick = async () => {
+  const r = await post(`/api/enroll?name=${encodeURIComponent($('name').value.trim())}`);
+  $('enrollMsg').textContent = r.msg;
+};
+$('forgetAll').onclick = async () => {
+  if (confirm('Delete face data for everyone?')) { await post('/api/forget_all'); refresh(); }
+};
+refresh();
+setInterval(refresh, 1000);
+</script>
+</body>
+</html>

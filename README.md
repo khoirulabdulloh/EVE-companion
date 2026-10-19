@@ -49,7 +49,7 @@ Key design choices:
 
 - **Two ESP32-S3 boards, no Raspberry Pi.** Lower cost, lower power (~2–3 W average), instant boot.
 - **Cloud brain via a backend bridge.** The OpenAI API key never lives on the robot. The backend also owns persona and memory.
-- **No video leaves the robot.** The Vision board sends only compact identity/position events.
+- **No video leaves the robot.** The Vision board sends only compact identity/position events. An optional camera preview for setup and face enrollment is off by default.
 - **Offline mode is limited** (expressions, touch, simple reactions). Full offline conversation is out of scope.
 
 ## Hardware summary
@@ -73,7 +73,7 @@ NOVA Companion Robot/
 ├── PARTLIST.md        # Bill of materials
 ├── firmware/
 │   ├── main/          # PlatformIO project (Arduino framework)
-│   └── vision/        # PlatformIO project
+│   └── vision/        # PlatformIO project (ESP-IDF)
 ├── backend/           # Python realtime bridge + memory
 ├── hardware/          # Wiring, pinout, enclosure files
 └── docs/
