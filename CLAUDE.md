@@ -1,0 +1,92 @@
+# CLAUDE.md
+
+Context for Claude Code when working on NOVA. Read this before making changes.
+
+## Project
+
+NOVA is a desktop social companion robot (prototype product). Two ESP32-S3 boards plus a Python backend that bridges to the OpenAI Realtime API. See [README.md](README.md), [PLAN.md](PLAN.md), [PARTLIST.md](PARTLIST.md).
+
+**Current status:** planning. No firmware or backend code exists yet. Phase 1 is next.
+
+## Language
+
+- All documentation, code, comments, commit messages, and identifiers: **English**.
+- Only exception: [README.id.md](README.id.md) (Indonesian translation of the README). Keep it in sync with README.md when the README changes.
+- The robot's spoken language is **English**.
+- The user may chat in Indonesian; reply in the language they use, but write files in English.
+
+## Architecture (decided)
+
+- **Main board:** ESP32-S3 DevKitC-1 N16R8. Owns display, audio (I2S), servos (via PCA9685), sensors, LEDs, emotion state machine, WiFi/WebSocket to backend.
+- **Vision board:** Freenove ESP32-S3-WROOM CAM (N16R8). Owns camera, face detection/recognition (ESP-WHO/ESP-DL). Sends compact events to Main over UART, e.g. `{"id":"ahmed","x":0.4,"y":0.6}`. No video leaves the board.
+- **Backend:** Python. Bridges Main ↔ OpenAI Realtime API over WebSocket, holds persona and per-person memory (SQLite). The OpenAI API key lives **only** in the backend `.env`.
+- **LLM provider:** OpenAI Realtime. Keep the provider behind an interface so it can be swapped (Gemini Live, Claude pipeline) via config. Model name is configuration, not hardcoded.
+- **Toolchain:** PlatformIO, Arduino framework for both firmwares (revisit ESP-IDF only if a hard limit is hit).
+
+## Planned repository layout
+
+```
+firmware/main/      PlatformIO project
+firmware/vision/    PlatformIO project
+backend/            Python package (realtime bridge, memory)
+hardware/           wiring, pinout.md, enclosure files
+docs/
+```
+
+Create directories only when there is content for them.
+
+## Hardware facts to respect
+
+- **ESP32-S3 N16R8 pins:** avoid GPIO 26–37 (flash/octal PSRAM). Avoid GPIO 19/20 (USB). Avoid strapping pins 0, 3, 45, 46 where possible. Do not use ADC2 while WiFi is active; use ADC1 (GPIO 1–10).
+- **I2C bus (Main):** VL53L0X `0x29`, PCA9685 `0x40`, INA219 `0x41` (A0 jumper soldered), MPU6050 `0x68`, PCA9685 all-call `0x70`. Do not introduce conflicting addresses.
+- **Logic levels:** 3.3 V on all ESP32 signals. WS2812B runs on 5 V; use a level shifter or a 330 Ω series resistor with a short data line.
+- **Power:** 2S Li-ion (6.0–8.4 V) → two separate 5 V buck rails (logic, servos). Firmware safe-shutdown at **6.4 V** battery. MAX17048 and BQ24074 are 1S-only and must **not** be used.
+- **IMU placement:** body frame, not the head. Ignore/raise thresholds while servos move or the speaker is loud.
+- **Servos:** SG90/MG90S class only; keep head under about 300 g. Never use MG996R.
+- Authoritative pin assignments will live in `hardware/pinout.md`. **Do not invent pin numbers**; read that file, or propose a mapping and ask the user to confirm before writing it into code.
+
+## Safety rules
+
+- Never commit secrets (`.env`, API keys, WiFi passwords). Provide `.env.example` / `secrets.example.h` instead.
+- Battery-related guidance must stay conservative: BMS required, fuse required, verify charger voltage with a multimeter before connecting a pack.
+- Face data and conversations are personal data: store locally, require consent, provide a delete-memory path.
+- Do not purchase, order, or flash hardware on the user's behalf without explicit confirmation.
+
+## Working agreements
+
+- Follow [PLAN.md](PLAN.md). Work phase by phase; do not pull Phase 3–4 work into Phase 1.
+- Keep changes small and runnable. Each phase has acceptance criteria in PLAN.md; verify against them and report honestly if something is untested or needs hardware the user has not yet bought.
+- When hardware is needed to verify something, say so rather than claiming it works.
+- Update PLAN.md checkboxes and the PARTLIST status column when work or purchases complete.
+- Ask before changing a decision recorded in PLAN.md's decision log.
+
+## Coding principles
+
+Adapted from the "Karpathy guidelines" ([forrestchang/andrej-karpathy-skills](https://github.com/forrestchang/andrej-karpathy-skills)), which distill Andrej Karpathy's observations on common LLM coding mistakes. They favor caution over speed; for a trivial one-line fix, use judgment.
+
+1. **Think before coding.** State assumptions before acting. If a request has more than one reading (which board, which pin, which phase), name the options instead of silently picking one. If something is unclear, stop and ask. Push back when a simpler approach exists.
+2. **Simplicity first.** Write the minimum that satisfies the current phase. No speculative features, no abstraction for single-use code, no configurability nobody asked for. Exception: things this file already requires (LLM provider behind an interface, model name in config). If 200 lines could be 50, rewrite it.
+3. **Surgical changes.** Touch only what the task needs. Match the existing style, do not reformat or refactor adjacent working code, and mention unrelated dead code rather than deleting it. Remove only the imports, variables, and functions your own change made unused. Every changed line should trace back to the request.
+4. **Goal-driven execution.** Turn each task into a verifiable goal before starting (for example: "reproduce the bug, then make it pass", or a PLAN.md acceptance criterion). For multi-step work, write a short plan where each step has its own check. Where the check needs hardware, say which part and what to observe.
+
+## Commands
+
+TBD. Fill in once projects exist (PlatformIO build/upload/monitor per board, backend run/test).
+
+## Definition of done (any task)
+
+- Builds (or runs) cleanly, with the command used stated.
+- Docs updated if behavior, pins, or setup changed.
+- No secrets in the diff.
+- Limitations and untested parts are stated plainly.
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.

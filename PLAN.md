@@ -1,0 +1,137 @@
+# NOVA — Project Plan
+
+Last updated: 2026-10-06 · Status: planning
+
+## Goal
+
+Build a prototype of a desktop companion robot that converses in English, recognizes and remembers people, expresses emotion through animated eyes, and reacts to touch, motion, and faces.
+
+Non-goals (for now): wheels/mobility, smart-home integration, fully offline conversation, mobile app, multi-language.
+
+## Decision log
+
+| # | Decision | Rationale | Revisit if |
+|---|---|---|---|
+| D1 | 2× ESP32-S3 instead of Raspberry Pi + ESP32 | Lower cost/power, instant boot, product-like | Face recognition accuracy is unacceptable → add Pi for vision only |
+| D2 | OpenAI Realtime API as first LLM provider | Lowest latency (speech-to-speech) | Cost, quality, or latency issues; keep provider swappable |
+| D3 | Python backend bridges robot ↔ OpenAI | API key stays off the device; owns persona and memory | — |
+| D4 | Language: English only | Scope control | Demand for other languages |
+| D5 | Wake word on-device (ESP-SR) | Avoids streaming audio continuously | Wake-word quality is poor |
+| D6 | PlatformIO + Arduino framework | Fastest path to a working prototype | Hit a hard limit needing ESP-IDF |
+| D7 | 2S Li-ion (2×18650) + 2S BMS + IP2326 charger + 2× buck 5 V + INA219 | Efficient, quiet rails, room to grow. MAX17048/BQ24074 are 1S-only | Prefer 1S2P for simpler charging |
+| D8 | Servo: SG90/MG90S metal gear via PCA9685 (2 channels used) | Light head, smooth, jitter-free, expandable | Head too heavy → stronger servo |
+| D9 | Display: Waveshare ST7789 SPI | Fast enough for eye animation | Resolution/size needs change |
+| D10 | MPU6050 on body frame for shake/pick-up/fall | Cheap, I2C | Clone chip incompatibility → adjust driver |
+| D11 | Charge only while robot is switched off (prototype) | Charger has no power-path | Add power-path circuit later |
+
+## Phase 1 — Eyes + voice conversation
+
+Hardware: ESP32-S3 Main, display, INMP441, MAX98357A, speaker (USB powered, breadboard). ~AED 160.
+
+Tasks
+- [ ] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example`
+- [ ] Pinout for Main board agreed and documented
+- [ ] Display driver + eye renderer (neutral, blink, look-at)
+- [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
+- [ ] I2S microphone capture and I2S speaker playback working independently
+- [ ] Wake word on-device (ESP-SR)
+- [ ] WebSocket audio streaming Main ↔ backend
+- [ ] Backend: OpenAI Realtime bridge, persona prompt, config-driven model name
+- [ ] Emotion control: model → backend → Main (function call or structured event) drives the eyes
+- [ ] Mouth/"talking" animation synced to playback
+- [ ] Idle behaviors: blink, look around, fall asleep after inactivity
+
+Acceptance (targets, to be measured)
+- Eyes render smoothly (target ≥ 30 fps) without tearing.
+- Wake word → first audio response in about 2 s or less on a normal connection.
+- A 5-minute conversation runs without crash or audio glitches.
+- Echo from the speaker does not trigger false self-conversation (tune mic/speaker placement, gain, or half-duplex gating).
+- API key is not present anywhere in firmware or the repo.
+
+## Phase 2 — Movement and touch
+
+Hardware: PCA9685, 2× SG90/MG90S metal, 3× TTP223, VL53L0X, MPU6050, WS2812B rings, level shifter, caps.
+
+Tasks
+- [ ] I2C bus bring-up with all addresses verified (INA219 at 0x41)
+- [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin
+- [ ] Head gestures tied to emotions (nod, tilt, look around)
+- [ ] Touch events (pet, tap) → reactions
+- [ ] ToF proximity → "someone is near" behavior
+- [ ] IMU: shake, pick-up, fall detection (thresholds tuned, gated during servo/speaker activity)
+- [ ] LED rings: state indication (listening, thinking, speaking)
+- [ ] Servo rail brownout test (separate supply, 1000 µF)
+
+Acceptance
+- No ESP32 resets when servos move on their own supply.
+- Shake triggers reaction reliably; NOVA's own movement does not.
+- Touch and ToF events produce consistent reactions.
+
+## Phase 3 — Vision and memory
+
+Hardware: Freenove ESP32-S3-WROOM CAM (N16R8).
+
+Tasks
+- [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL)
+- [ ] UART protocol Vision → Main (event schema, heartbeat)
+- [ ] Face enrollment flow (name via voice, stored in flash)
+- [ ] Face recognition with confidence threshold and "unknown person" handling
+- [ ] Head follows face (x/y → servo targets)
+- [ ] Backend memory: SQLite `people`, `facts`, `conversation_summaries`
+- [ ] Greeting by name and recall of past topics
+- [ ] Consent flow and "forget me" command that wipes face ID and memory
+
+Acceptance
+- Enrolled people recognized in normal indoor lighting; evaluate false-accept/false-reject rate with real tests and record results in `docs/`.
+- Unknown people are not greeted by a wrong name.
+- "Forget me" removes the person's data on both Vision and backend.
+
+## Phase 4 — Power and enclosure
+
+Hardware: 18650 ×2 + holder, BMS 2S, IP2326, 2× buck, INA219, switch/fuse, enclosure print.
+
+Tasks
+- [ ] Verify IP2326 output = 8.40 V (2S jumper open) with multimeter before connecting cells
+- [ ] Check BMS rating, balancing support, and wiring order (B−, BM, B+)
+- [ ] Match and equalize cells before series connection
+- [ ] Power chain bring-up on bench: fuse, switch, INA219 high-side, two buck rails
+- [ ] Firmware battery monitor from INA219 (voltage, current, SoC estimate); low-battery behavior; safe shutdown at 6.4 V
+- [ ] Optional ADC voltage-divider backup reading
+- [ ] Enclosure design: head/body shells, neck bearing, speaker chamber, vent, IMU mount, battery bay
+- [ ] Thermal and runtime test (target ≥ 4 h typical use)
+
+Acceptance
+- No overheating in the enclosure during a 1-hour session.
+- Safe shutdown triggers before BMS cut-off.
+- Charging completes without intervention while powered off.
+
+## Risks
+
+| Risk | Mitigation |
+|---|---|
+| Voice latency feels slow | Streaming, filler expressions, on-device wake word |
+| Speaker echo into mic | Mic placement, gain, half-duplex gating, AEC if available |
+| Face recognition accuracy on ESP32-S3 | Limit enrolled people, require good lighting, fall back to Pi for vision |
+| Brownouts from servos | Separate buck rail, bulk caps, OE kill pin |
+| Cheap BMS lacks balancing | Matched cells, periodic cell-voltage checks, upgrade BMS |
+| Li-ion safety | BMS, fuse, supervised first charges, ventilation, protected mounting |
+| API cost and privacy | Session limits, idle timeouts, local storage of identity data, consent flow |
+| Clone MPU6050 (WHO_AM_I mismatch) | Driver tweak or swap sensor |
+
+## Open questions
+
+- Exact Waveshare display model/size and its pinout
+- Whether to use one or two microphones
+- Cell choice (protected 18650 vs LiPo 2S) and exact BMS model
+- Persona and system prompt for NOVA
+- Where the backend runs (PC on the same network for the prototype, or cloud later)
+- License
+
+## Milestones
+
+| Milestone | Definition |
+|---|---|
+| M1 | NOVA talks and emotes on the desk (end of Phase 1) |
+| M2 | NOVA moves and reacts to touch/shake (end of Phase 2) |
+| M3 | NOVA recognizes and remembers people (end of Phase 3) |
+| M4 | Portable battery-powered prototype in enclosure (end of Phase 4) |
