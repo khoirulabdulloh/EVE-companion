@@ -1,5 +1,7 @@
 # EVE — Wiring Diagram (DRAFT)
 
+Pin-level diagram of the S3 Main board (Variant A): [wiring-main.svg](wiring-main.svg) (PNG: [wiring-main.png](wiring-main.png)).
+
 Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are in pinout.md (UART1: Vision TX 42 → Main RX, Vision RX 41 ← Main TX).
 
 Constraints applied (from CLAUDE.md): no GPIO 26–37 (flash/octal PSRAM), no GPIO 19/20 (USB), avoid strapping pins 0/3/45/46, ADC1 only (GPIO 1–10) if analog is needed. All ESP32 signals are 3.3 V.
