@@ -34,8 +34,8 @@ Hardware: ESP32-C5 Main (Waveshare ESP32-C5-WIFI6-KIT), display, INMP441, MAX983
 Tasks
 - [x] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example` (firmware builds for both boards; nothing run on hardware yet)
 - [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
-- [ ] ESP32-C5 Main pin map (proposed 2026-10-21 in `hardware/pinout.md`; awaiting the user's confirmation)
-- [ ] Port `firmware/main` to the ESP32-C5 (new PlatformIO env; existing code targets the S3 and classic ESP32)
+- [x] ESP32-C5 Main pin map approved 2026-10-21 (`hardware/pinout.md`; not tested on hardware)
+- [ ] Port `firmware/main` to the ESP32-C5: env `eve_c5` builds with the eyes and expression demo; not run on hardware, fps not measured
 - [ ] Display driver + eye renderer (neutral, blink, look-at) — code written and builds for both boards (`firmware/main/src/eyes.*`, ST7789V 240x320 landscape); not run on hardware, fps not measured
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [ ] I2S microphone capture and I2S speaker playback working independently

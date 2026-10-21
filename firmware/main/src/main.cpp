@@ -1,11 +1,11 @@
-// Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the S3 build, expression
+// Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
 
 #include "eyes.h"
 #include "pins.h"
-#if defined(EVE_BOARD_S3)
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
 #include "expressions.h"
 Expressions expressions;
 int demoExpression = 0;
@@ -24,7 +24,7 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-#if defined(EVE_BOARD_S3)
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
@@ -32,7 +32,7 @@ void setup() {
 
 void loop() {
   const uint32_t now = millis();
-#if defined(EVE_BOARD_S3)
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   if (expressions.count() > 0 && now >= nextExpressionMs) {
     const int frames = expressions.frameCount(demoExpression);
     const uint32_t t0 = millis();

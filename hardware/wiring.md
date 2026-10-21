@@ -1,6 +1,6 @@
 # EVE — Wiring Diagram (DRAFT)
 
-Current Main board (Waveshare ESP32-C5-WIFI6-KIT, proposed pin map): [wiring-main-c5.svg](wiring-main-c5.svg) (PNG: [wiring-main-c5.png](wiring-main-c5.png)).
+Current Main board (Waveshare ESP32-C5-WIFI6-KIT, pin map approved 2026-10-21): [wiring-main-c5.svg](wiring-main-c5.svg) (PNG: [wiring-main-c5.png](wiring-main-c5.png)).
 Previous S3 Main board (Variant A): [wiring-main.svg](wiring-main.svg) (PNG: [wiring-main.png](wiring-main.png)). The overview and the pin tables below are the S3 / classic ESP32 maps.
 
 Status: pin maps approved by the user on 2026-10-19 and recorded in [pinout.md](pinout.md), which is the authoritative source if the two ever differ. Nothing here has been tested on hardware. Vision board pins are in pinout.md (UART1: Vision TX 42 → Main RX, Vision RX 41 ← Main TX).

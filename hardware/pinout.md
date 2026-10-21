@@ -1,6 +1,6 @@
 # EVE — Main Board Pinout
 
-Authoritative pin assignments for the Main board. The current Main board is the Waveshare ESP32-C5-WIFI6-KIT (first section, proposed map). The ESP32-S3 and classic ESP32 maps approved on 2026-10-19 follow for reference. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
+Authoritative pin assignments for the Main board. The current Main board is the Waveshare ESP32-C5-WIFI6-KIT (first section). The ESP32-S3 and classic ESP32 maps approved on 2026-10-19 follow for reference. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
 
 Display: 2" ST7789V module, 240x320, mounted landscape (firmware uses rotation 1).
 
@@ -8,7 +8,7 @@ Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not
 
 ## Current Main board: Waveshare ESP32-C5-WIFI6-KIT (N16R8)
 
-The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). **This pin map is a proposal from 2026-10-21 and is not yet approved.** Not tested on hardware. Diagram: [wiring-main-c5.svg](wiring-main-c5.svg). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
+The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). Pin map approved by the user on 2026-10-21 (firmware env `eve_c5`). Not tested on hardware. Diagram: [wiring-main-c5.svg](wiring-main-c5.svg). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
 
 Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); 13/14 are USB (native port); 11/12 are UART0 (USB-UART port: flashing and logs); 28 is BOOT (strapping, must be high at boot) and is left free. Strapping pins 2, 3, 7, 25, 26, 27 only matter at reset (only GPIO28 sets the boot mode), so they carry ESP outputs or pulled-up lines only, never a sensor output. The C5 has one I2S peripheral, so mic and amp share BCLK and WS in full-duplex mode. SPI SCLK/MOSI use the IO MUX pins (6/7) so the display can run above 40 MHz.
 

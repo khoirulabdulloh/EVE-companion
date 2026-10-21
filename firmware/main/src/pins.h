@@ -1,7 +1,31 @@
 // Main board pin map. Source of truth: hardware/pinout.md. Keep the two in sync.
 #pragma once
 
-#if defined(EVE_BOARD_S3)  // Variant A: ESP32-S3 N16R8
+#if defined(EVE_BOARD_C5)  // Waveshare ESP32-C5-WIFI6-KIT N16R8 (current Main board)
+// One I2S peripheral: mic and amp share BCLK and WS (full duplex).
+constexpr int PIN_I2C_SDA = 10;
+constexpr int PIN_I2C_SCL = 26;
+constexpr int PIN_TFT_CS = 8;
+constexpr int PIN_TFT_MOSI = 7;
+constexpr int PIN_TFT_SCLK = 6;
+constexpr int PIN_TFT_DC = 9;
+constexpr int PIN_TFT_RST = -1;  // 10k to 3.3 V; driver sends a software reset
+constexpr int PIN_TFT_BL = -1;   // tied to 3.3 V
+constexpr int PIN_MIC_SCK = 3;
+constexpr int PIN_MIC_WS = 0;
+constexpr int PIN_MIC_SD = 1;
+constexpr int PIN_AMP_BCLK = 3;
+constexpr int PIN_AMP_LRC = 0;
+constexpr int PIN_AMP_DIN = 2;
+constexpr int PIN_TOUCH_1 = 24;
+constexpr int PIN_TOUCH_2 = 23;
+constexpr int PIN_TOUCH_3 = 15;
+constexpr int PIN_LED_DATA = 27;  // also drives the onboard RGB LED
+constexpr int PIN_SERVO_OE = 4;
+constexpr int PIN_VISION_RX = 5;
+constexpr int PIN_VISION_TX = 25;
+
+#elif defined(EVE_BOARD_S3)  // Variant A: ESP32-S3 N16R8
 constexpr int PIN_I2C_SDA = 8;
 constexpr int PIN_I2C_SCL = 9;
 constexpr int PIN_TFT_CS = 10;
@@ -48,5 +72,5 @@ constexpr int PIN_VISION_RX = 16;
 constexpr int PIN_VISION_TX = 17;
 
 #else
-#error "Select a board environment: eve_s3 or eve_esp32"
+#error "Select a board environment: eve_c5, eve_s3 or eve_esp32"
 #endif

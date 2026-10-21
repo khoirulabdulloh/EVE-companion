@@ -72,11 +72,11 @@ Adapted from the "Karpathy guidelines" ([forrestchang/andrej-karpathy-skills](ht
 
 ## Commands
 
-Firmware (`firmware/main`, envs `eve_s3` and `eve_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking and library installs, so point PlatformIO at short directories:
+Firmware (`firmware/main`, envs `eve_c5` (current Main board), `eve_s3` and `eve_esp32`). On Windows run from PowerShell, not Git Bash (PlatformIO's ESP32 toolchain install fails under MSys). The long OneDrive path breaks package unpacking and library installs, so point PlatformIO at short directories:
 
 ```powershell
 $env:PLATFORMIO_CORE_DIR='C:\pio'; $env:PLATFORMIO_LIBDEPS_DIR='C:\pio\libdeps'; $env:PLATFORMIO_BUILD_DIR='C:\pio\build'
-pio run -e eve_s3      # or eve_esp32
+pio run -e eve_c5      # or eve_s3, eve_esp32
 ```
 
 Vision firmware (`firmware/vision`, env `eve_vision`, ESP-IDF): run `firmware\vision\build.ps1`. It mirrors the project to `C:\pio\eve-vision` because ESP-IDF's component paths exceed the Windows path limit under OneDrive. PlatformIO arguments pass through, e.g. `.\build.ps1 -t upload --upload-port COM15`. The user's Vision board is on COM15 and has 8 MB flash (not 16 MB).
