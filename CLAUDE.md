@@ -4,7 +4,7 @@ Context for Claude Code when working on EVE. Read this before making changes.
 
 ## Project
 
-EVE is a desktop social companion robot (prototype product). Two ESP32-S3 boards plus a Python backend that bridges to the OpenAI Realtime API. See [README.md](README.md), [PLAN.md](PLAN.md), [PARTLIST.md](PARTLIST.md).
+EVE is a desktop social companion robot (prototype product). Two ESP32 boards (ESP32-C5 Main, ESP32-S3 Vision) plus a Python backend that bridges to the OpenAI Realtime API. See [README.md](README.md), [PLAN.md](PLAN.md), [PARTLIST.md](PARTLIST.md).
 
 **Current status:** planning. No firmware or backend code exists yet. Phase 1 is next.
 
@@ -17,7 +17,7 @@ EVE is a desktop social companion robot (prototype product). Two ESP32-S3 boards
 
 ## Architecture (decided)
 
-- **Main board:** ESP32-S3 DevKitC-1 N16R8. Owns display, audio (I2S), servos (via PCA9685), sensors, LEDs, emotion state machine, WiFi/WebSocket to backend.
+- **Main board:** Waveshare ESP32-C5-WIFI6-KIT N16R8 (PLAN.md D14; replaced the ESP32-S3 DevKitC-1 on 2026-10-21). Owns display, audio (I2S), servos (via PCA9685), sensors, LEDs, emotion state machine, WiFi/WebSocket to backend.
 - **Vision board:** Freenove ESP32-S3-WROOM CAM (N16R8). Owns camera, face detection/recognition (ESP-WHO/ESP-DL). Sends compact events to Main over UART, e.g. `{"t":"face","id":"ahmed","conf":0.82,"x":0.4,"y":0.6}` (protocol in `firmware/vision/README.md`). No video leaves the board, except an optional preview (WiFi MJPEG and USB webcam) that is off by default and meant for setup and enrollment.
 - **Backend:** Python. Bridges Main ↔ OpenAI Realtime API over WebSocket, holds persona and per-person memory (SQLite). The OpenAI API key lives **only** in the backend `.env`.
 - **LLM provider:** OpenAI Realtime. Keep the provider behind an interface so it can be swapped (Gemini Live, Claude pipeline) via config. Model name is configuration, not hardcoded.
@@ -37,7 +37,8 @@ Create directories only when there is content for them.
 
 ## Hardware facts to respect
 
-- **ESP32-S3 N16R8 pins:** avoid GPIO 26–37 (flash/octal PSRAM). Avoid GPIO 19/20 (USB). Avoid strapping pins 0, 3, 45, 46 where possible. Do not use ADC2 while WiFi is active; use ADC1 (GPIO 1–10).
+- **ESP32-C5 Main pins:** GPIO 16–22 are flash/PSRAM (not on the header), 13/14 USB, 11/12 UART0 console. Strapping pins 2, 3, 7, 25, 26, 27, 28: GPIO28 is BOOT and must stay high; use the others only for ESP outputs or pulled-up lines. GPIO27 also drives the onboard RGB LED. One I2S peripheral only. No spare GPIO in the current map. VBAT is a 1S charger input: leave it open.
+- **ESP32-S3 N16R8 pins (Vision, and the old Main variant):** avoid GPIO 26–37 (flash/octal PSRAM). Avoid GPIO 19/20 (USB). Avoid strapping pins 0, 3, 45, 46 where possible. Do not use ADC2 while WiFi is active; use ADC1 (GPIO 1–10).
 - **I2C bus (Main):** VL53L0X `0x29`, PCA9685 `0x40`, INA219 `0x41` (A0 jumper soldered), MPU6050 `0x68`, PCA9685 all-call `0x70`. Do not introduce conflicting addresses.
 - **Logic levels:** 3.3 V on all ESP32 signals. WS2812B runs on 5 V; use a level shifter or a 330 Ω series resistor with a short data line.
 - **Power:** 2S Li-ion (6.0–8.4 V) → two separate 5 V buck rails (logic, servos). Firmware safe-shutdown at **6.4 V** battery. MAX17048 and BQ24074 are 1S-only and must **not** be used.

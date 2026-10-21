@@ -28,7 +28,7 @@ EVE is a desktop social companion robot designed to listen, understand, and brig
 
 ```
 ┌───────────────────────┐   UART (events)   ┌───────────────────────────────┐
-│ ESP32-S3 "Vision"     │ ────────────────▶ │ ESP32-S3 "Main"               │
+│ ESP32-S3 "Vision"     │ ────────────────▶ │ ESP32-C5 "Main"               │
 │ Freenove S3-CAM       │  {id, x, y}       │ Display · Audio · Servos      │
 │ Face detect/recognize │                   │ Sensors · LEDs · State machine│
 └───────────────────────┘                   └──────────────┬────────────────┘
@@ -47,14 +47,15 @@ EVE is a desktop social companion robot designed to listen, understand, and brig
 
 Key design choices:
 
-- **Two ESP32-S3 boards, no Raspberry Pi.** Lower cost, lower power (~2–3 W average), instant boot.
+- **Two ESP32 boards, no Raspberry Pi.** Lower cost, lower power (~2–3 W average), instant boot.
 - **Cloud brain via a backend bridge.** The OpenAI API key never lives on the robot. The backend also owns persona and memory.
 - **No video leaves the robot.** The Vision board sends only compact identity/position events. An optional camera preview for setup and face enrollment is off by default.
 - **Offline mode is limited** (expressions, touch, simple reactions). Full offline conversation is out of scope.
 
 ## Hardware summary
 
-- 2× ESP32-S3 (N16R8): Main controller and Freenove S3-CAM (Vision)
+- Main controller: Waveshare ESP32-C5-WIFI6-KIT (N16R8)
+- Vision: Freenove ESP32-S3 CAM (N16R8)
 - Waveshare ST7789 SPI display (eyes)
 - INMP441 I2S microphone, MAX98357A I2S amplifier, 3 W speaker
 - PCA9685 + 2× SG90/MG90S metal-gear servos (head yaw/pitch)

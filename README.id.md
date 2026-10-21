@@ -30,7 +30,7 @@ EVE adalah robot pendamping sosial berukuran meja yang dirancang untuk mendengar
 
 ```
 ┌───────────────────────┐   UART (event)    ┌───────────────────────────────┐
-│ ESP32-S3 "Vision"     │ ────────────────▶ │ ESP32-S3 "Main"               │
+│ ESP32-S3 "Vision"     │ ────────────────▶ │ ESP32-C5 "Main"               │
 │ Freenove S3-CAM       │  {id, x, y}       │ Display · Audio · Servo       │
 │ Deteksi/kenali wajah  │                   │ Sensor · LED · State machine  │
 └───────────────────────┘                   └──────────────┬────────────────┘
@@ -49,14 +49,15 @@ EVE adalah robot pendamping sosial berukuran meja yang dirancang untuk mendengar
 
 Keputusan desain utama:
 
-- **Dua ESP32-S3, tanpa Raspberry Pi.** Biaya dan daya lebih rendah (rata-rata ±2–3 W), boot instan.
+- **Dua board ESP32, tanpa Raspberry Pi.** Biaya dan daya lebih rendah (rata-rata ±2–3 W), boot instan.
 - **Otak di cloud lewat jembatan backend.** API key OpenAI tidak pernah ada di robot. Backend juga mengelola persona dan memori.
 - **Tidak ada video yang keluar dari robot.** Board Vision hanya mengirim event identitas dan posisi yang ringkas. Preview kamera opsional untuk setup dan pendaftaran wajah mati secara default.
 - **Mode offline terbatas** (ekspresi, sentuhan, reaksi sederhana). Percakapan offline penuh di luar cakupan.
 
 ## Ringkasan hardware
 
-- 2× ESP32-S3 (N16R8): Main controller dan Freenove S3-CAM (Vision)
+- Main controller: Waveshare ESP32-C5-WIFI6-KIT (N16R8)
+- Vision: Freenove ESP32-S3 CAM (N16R8)
 - Display SPI Waveshare ST7789 (mata)
 - Mikrofon I2S INMP441, amplifier I2S MAX98357A, speaker 3 W
 - PCA9685 + 2× servo metal gear SG90/MG90S (yaw/pitch kepala)

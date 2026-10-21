@@ -1,6 +1,6 @@
 # EVE — Project Plan
 
-Last updated: 2026-10-06 · Status: planning
+Last updated: 2026-10-21 · Status: planning
 
 ## Goal
 
@@ -12,7 +12,7 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 
 | # | Decision | Rationale | Revisit if |
 |---|---|---|---|
-| D1 | 2× ESP32-S3 instead of Raspberry Pi + ESP32 | Lower cost/power, instant boot, product-like | Face recognition accuracy is unacceptable → add Pi for vision only |
+| D1 | Two ESP32 boards (Main + Vision) instead of Raspberry Pi + ESP32 | Lower cost/power, instant boot, product-like | Face recognition accuracy is unacceptable → add Pi for vision only |
 | D2 | OpenAI Realtime API as first LLM provider | Lowest latency (speech-to-speech) | Cost, quality, or latency issues; keep provider swappable |
 | D3 | Python backend bridges robot ↔ OpenAI | API key stays off the device; owns persona and memory | — |
 | D4 | Language: English only | Scope control | Demand for other languages |
@@ -23,15 +23,19 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 | D9 | Display: Waveshare ST7789 SPI | Fast enough for eye animation | Resolution/size needs change |
 | D10 | MPU6050 on body frame for shake/pick-up/fall | Cheap, I2C | Clone chip incompatibility → adjust driver |
 | D11 | Charge only while robot is switched off (prototype) | Charger has no power-path | Add power-path circuit later |
+| D12 | Expression faces are user-supplied 320x240 RGB565 images (max 10 expressions x 5 frames, ~7.7 MB), stored raw in a custom flash partition on the Main board (16 MB flash). Code-drawn eyes remain for look-at/blink | No SD card needed; mmap reads avoid a filesystem | Classic ESP32 (4 MB) cannot hold them raw: use compression, a 16 MB module, or SD |
 | D13 | Vision firmware on ESP-IDF (Main stays Arduino); recognition on-device with esp-dl; optional preview (WiFi MJPEG + USB webcam) off by default | esp-dl face models and the UVC webcam component exist only for ESP-IDF; Arduino-ESP32 3.x dropped face recognition. Approved by the user 2026-10-19 | Accuracy too low, or ESP-IDF slows development too much |
+| D14 | Main board is the Waveshare ESP32-C5-WIFI6-KIT (N16R8: single-core RISC-V 240 MHz, 16 MB flash, 8 MB PSRAM, dual-band WiFi 6). Replaces the ESP32-S3 DevKitC-1. Vision stays ESP32-S3. User decision 2026-10-21 | The user's chosen board | Single core cannot keep audio, WiFi and 30 fps eyes smooth, or the lack of spare GPIOs blocks a feature |
 
 ## Phase 1 — Eyes + voice conversation
 
-Hardware: ESP32-S3 Main, display, INMP441, MAX98357A, speaker (USB powered, breadboard). ~AED 160.
+Hardware: ESP32-C5 Main (Waveshare ESP32-C5-WIFI6-KIT), display, INMP441, MAX98357A, speaker (USB powered, breadboard). ~AED 160.
 
 Tasks
 - [x] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example` (firmware builds for both boards; nothing run on hardware yet)
 - [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
+- [ ] ESP32-C5 Main pin map (proposed 2026-10-21 in `hardware/pinout.md`; awaiting the user's confirmation)
+- [ ] Port `firmware/main` to the ESP32-C5 (new PlatformIO env; existing code targets the S3 and classic ESP32)
 - [ ] Display driver + eye renderer (neutral, blink, look-at) — code written and builds for both boards (`firmware/main/src/eyes.*`, ST7789V 240x320 landscape); not run on hardware, fps not measured
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [ ] I2S microphone capture and I2S speaker playback working independently
@@ -113,6 +117,7 @@ Acceptance
 | Voice latency feels slow | Streaming, filler expressions, on-device wake word |
 | Speaker echo into mic | Mic placement, gain, half-duplex gating, AEC if available |
 | Face recognition accuracy on ESP32-S3 | Limit enrolled people, require good lighting, fall back to Pi for vision |
+| ESP32-C5 Main is single-core with no spare GPIO | Measure CPU load early (audio + WiFi + eyes); partial display updates; an I2C GPIO expander if a pin is needed |
 | Brownouts from servos | Separate buck rail, bulk caps, OE kill pin |
 | Cheap BMS lacks balancing | Matched cells, periodic cell-voltage checks, upgrade BMS |
 | Li-ion safety | BMS, fuse, supervised first charges, ventilation, protected mounting |

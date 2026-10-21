@@ -1,12 +1,44 @@
 # EVE — Main Board Pinout
 
-Authoritative pin assignments for the Main board, approved by the user on 2026-10-19. Two Main board variants are supported; build and wire one of them. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
+Authoritative pin assignments for the Main board. The current Main board is the Waveshare ESP32-C5-WIFI6-KIT (first section, proposed map). The ESP32-S3 and classic ESP32 maps approved on 2026-10-19 follow for reference. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
 
 Display: 2" ST7789V module, 240x320, mounted landscape (firmware uses rotation 1).
 
 Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not tested on hardware.
 
-## Variant A: ESP32-S3 N16R8 (DevKitC-1)
+## Current Main board: Waveshare ESP32-C5-WIFI6-KIT (N16R8)
+
+The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). **This pin map is a proposal from 2026-10-21 and is not yet approved.** Not tested on hardware. Diagram: [wiring-main-c5.svg](wiring-main-c5.svg). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
+
+Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); 13/14 are USB (native port); 11/12 are UART0 (USB-UART port: flashing and logs); 28 is BOOT (strapping, must be high at boot) and is left free. Strapping pins 2, 3, 7, 25, 26, 27 only matter at reset (only GPIO28 sets the boot mode), so they carry ESP outputs or pulled-up lines only, never a sensor output. The C5 has one I2S peripheral, so mic and amp share BCLK and WS in full-duplex mode. SPI SCLK/MOSI use the IO MUX pins (6/7) so the display can run above 40 MHz.
+
+| Function | Signal | GPIO | Notes |
+|---|---|---|---|
+| I2S (shared) | BCLK | 3 | Strapping; to INMP441 SCK and MAX98357A BCLK |
+| | WS | 0 | To INMP441 WS and MAX98357A LRC |
+| | DOUT | 2 | Strapping; to MAX98357A DIN |
+| | DIN | 1 | From INMP441 SD. INMP441 L/R to GND |
+| Display ST7789 (SPI) | SCLK | 6 | |
+| | MOSI (SDA/DIN) | 7 | Strapping; output only |
+| | CS | 8 | |
+| | DC | 9 | |
+| | RST | n/a | 10 kΩ to 3V3; firmware uses the software reset command |
+| | BL | n/a | Tie to 3V3 |
+| I2C bus | SDA | 10 | VL53L0X, PCA9685, INA219, MPU6050 (addresses unchanged) |
+| | SCL | 26 | Strapping; pulled up, which is safe |
+| Touch TTP223 | pad 1, 2, 3 | 24, 23, 15 | Digital outputs, 3.3 V supply |
+| LED rings WS2812B | DIN | 27 | Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series |
+| Servo driver | PCA9685 OE | 4 | Add 10 kΩ pull-up to 3V3 so servos stay off during boot |
+| Vision link | UART1 RX | 5 | From Vision TX (GPIO42) |
+| | UART1 TX | 25 | Strapping; to Vision RX (GPIO41) |
+
+Spare: none. Reserved: 11, 12 (console), 13, 14 (USB), 28 (BOOT). Power: 5 V logic rail into the 5V pin; leave VBAT open (onboard charger is 1S only). No ADC pin is used.
+
+## Previous Main board options
+
+The two maps below were approved on 2026-10-19 for the ESP32-S3 DevKitC-1 and the classic ESP32. They are kept for reference; the Vision link pins on the Vision side are unchanged.
+
+### Variant A: ESP32-S3 N16R8 (DevKitC-1)
 
 | Function | Signal | GPIO | Notes |
 |---|---|---|---|
@@ -32,7 +64,7 @@ Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not
 
 Unused and reserved: GPIO 0, 3, 45, 46 (strapping), 19, 20 (USB), 26–37 (flash/PSRAM), 43/44 (UART0 console), 48 (onboard RGB LED). Battery voltage is read over I2C by the INA219, so no ADC pin is used; the optional divider backup (100 kΩ + 33 kΩ) would take one of GPIO 1–10, which are all allocated above, so it needs a re-plan if wanted.
 
-## Variant B: classic ESP32 (ESP32-WROOM-32 DevKit)
+### Variant B: classic ESP32 (ESP32-WROOM-32 DevKit)
 
 Alternative Main board for builds that use the plain ESP32 module (30/38-pin DevKit, pinout as in the user's photo). Everything else in this file (power, I2C addresses, peripherals, Vision link) is identical; only the GPIO numbers differ, and the overview diagram's GPIO labels are the S3 ones.
 
@@ -80,8 +112,8 @@ Camera and SD pins are fixed by the board; they are taken from Freenove's own sk
 | | D0–D7 (Y2–Y9) | 11, 9, 8, 10, 12, 18, 17, 16 | |
 | | VSYNC / HREF / PCLK | 6 / 7 / 13 | |
 | SD card (fixed, unused) | CMD / CLK / D0 | 38 / 39 / 40 | Not used by the firmware; faces are stored in flash |
-| Link to Main | UART1 TX | 42 | To Main RX (Variant A GPIO 40, Variant B GPIO 16) |
-| | UART1 RX | 41 | From Main TX (Variant A GPIO 41, Variant B GPIO 17) |
+| Link to Main | UART1 TX | 42 | To Main RX (C5 GPIO 5; Variant A GPIO 40, Variant B GPIO 16) |
+| | UART1 RX | 41 | From Main TX (C5 GPIO 25; Variant A GPIO 41, Variant B GPIO 17) |
 | USB-OTG port | D− / D+ | 19 / 20 | USB webcam (UVC) |
 | Onboard RGB LED | WS2812 | 48 | Not used yet |
 

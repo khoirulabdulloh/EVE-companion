@@ -6,7 +6,7 @@ Prices are rough estimates in AED (UAE retailers/AliExpress) and will vary. Stat
 
 | Status | Part | Model / Spec | Qty | ~AED | Phase |
 |---|---|---|---|---|---|
-| ☐ | Main controller | ESP32-S3 DevKitC-1 **N16R8** (16 MB flash, 8 MB octal PSRAM) | 1 | 45 | 1 |
+| ☐ | Main controller | Waveshare ESP32-C5-WIFI6-KIT-**N16R8** (16 MB flash, 8 MB PSRAM, dual-band WiFi 6) | 1 | 45 | 1 |
 | ☐ | Vision controller | Freenove ESP32-S3-WROOM CAM, N16R8, OV2640 | 1 | 70 | 3 |
 
 ## 2. Display, audio, lighting
@@ -75,7 +75,8 @@ Estimates are rounded; actual prices differ by supplier and shipping.
 
 ## Purchase notes
 
-- **ESP32-S3 boards:** confirm **N16R8** (octal PSRAM). Lower PSRAM variants are not suitable for face recognition.
+- **Vision board (ESP32-S3):** confirm **N16R8** (octal PSRAM). Lower PSRAM variants are not suitable for face recognition.
+- **Main board (ESP32-C5):** take the N16R8 (16 MB flash) or N32R8; expression images need the 16 MB flash (D12). Price is the old S3 estimate; update when bought.
 - **Do not buy:** MAX17048 and BQ24074 (1S only), MG996R servos (too large/noisy), MT3608 boost modules.
 - **BMS:** if the listing does not explicitly say "balance", assume there is none. Use matched cells.
 - **INA219 vs INA226:** INA226 with a 0.1 Ω shunt saturates at about 0.8 A; use INA219 or change the shunt.
