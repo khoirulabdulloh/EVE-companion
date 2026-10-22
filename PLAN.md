@@ -35,7 +35,7 @@ Tasks
 - [x] Repo scaffold: `firmware/main`, `backend`, `hardware/pinout.md`, `.env.example` (firmware builds for both boards; nothing run on hardware yet)
 - [x] Pinout for Main board agreed and documented (`hardware/pinout.md`, two variants; not yet tested on hardware)
 - [x] ESP32-C5 Main pin map approved 2026-10-21 (`hardware/pinout.md`; not tested on hardware)
-- [ ] Port `firmware/main` to the ESP32-C5: env `eve_c5` builds with the eyes and expression demo; not run on hardware, fps not measured
+- [ ] Port `firmware/main` to the ESP32-C5: env `eve_c5` builds and boots on the board (flashed 2026-10-22 via COM11): audio I2S init ok, 8 expressions found, eye frame about 30 ms, full expression frame about 63 ms. Display output not yet confirmed by eye; PSRAM not in the heap (boot log: "MSPI Timing: Failed to allocate dummy cacheline for PSRAM")
 - [ ] Display driver + eye renderer (neutral, blink, look-at) — code written and builds for both boards (`firmware/main/src/eyes.*`, ST7789V 240x320 landscape); not run on hardware, fps not measured
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [ ] I2S microphone capture and I2S speaker playback working independently — code written and builds for all three boards (`firmware/main/src/audio.*`, 16 kHz mono, full duplex on the C5); serial test keys `t` tone, `l` mic level, `r` record 3 s and play back. Not run on hardware; mic gain untuned

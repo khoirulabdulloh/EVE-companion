@@ -37,7 +37,13 @@ bool Expressions::drawFrame(Adafruit_ST7789& tft, int expression, int frame) {
   if (esp_partition_mmap(part_, offset, kFrameBytes, ESP_PARTITION_MMAP_DATA, &ptr, &handle) != ESP_OK) {
     return false;
   }
-  tft.drawRGBBitmap(0, 0, static_cast<const uint16_t*>(ptr), 320, 240);
+  // drawRGBBitmap with a const pointer takes Adafruit GFX's per-pixel PROGMEM path (about 1.3 s per
+  // frame on the C5). writePixels streams the whole frame; on ESP32 it byte-swaps while sending and
+  // never writes to the buffer, so the read-only flash mapping is safe.
+  tft.startWrite();
+  tft.setAddrWindow(0, 0, 320, 240);
+  tft.writePixels(const_cast<uint16_t*>(static_cast<const uint16_t*>(ptr)), 320 * 240);
+  tft.endWrite();
   esp_partition_munmap(handle);
   return true;
 }
