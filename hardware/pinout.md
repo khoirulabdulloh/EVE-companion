@@ -29,6 +29,7 @@ Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); 13/14 are
 | Touch TTP223 | pad 1, 2, 3 | 24, 23, 15 | Digital outputs, 3.3 V supply |
 | LED rings WS2812B | DIN | 27 | Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series |
 | Servo driver | PCA9685 OE | 4 | Add 10 kΩ pull-up to 3V3 so servos stay off during boot |
+| | PCA9685 channels | n/a | CH0 = head yaw, CH1 = head pitch (firmware `servos.h`) |
 | Vision link | UART1 RX | 5 | From Vision TX (GPIO42) |
 | | UART1 TX | 25 | Strapping; to Vision RX (GPIO41) |
 
