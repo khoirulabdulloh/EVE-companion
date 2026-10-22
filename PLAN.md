@@ -59,7 +59,7 @@ Hardware: PCA9685, 2× SG90/MG90S metal, 3× TTP223, VL53L0X, MPU6050, WS2812B r
 
 Tasks
 - [x] I2C bus bring-up with all addresses verified (INA219 at 0x41) — 2026-10-22 on the C5 with `eve_c5_sensors` (serial key `i` rescans): 0x29 VL53L0X, 0x40 PCA9685 (+ all-call 0x70), 0x41 INA219 (A0 soldered), 0x68 MPU6050 (WHO_AM_I 0x74: clone or MPU-6500 family; readings plausible). INA219 not yet in the battery path
-- [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin
+- [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin — `firmware/main/src/servos.*`: 50 Hz, CH0 yaw, CH1 pitch, +-60 deg clamp, OE kill pin; both servos moved correctly on the C5 bench 2026-10-22 (user confirmed). Smoothing not done yet
 - [ ] Head gestures tied to emotions (nod, tilt, look around)
 - [ ] Touch events (pet, tap) → reactions
 - [ ] ToF proximity → "someone is near" behavior
