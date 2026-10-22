@@ -17,6 +17,7 @@ uint32_t touchSinceMs[3] = {0, 0, 0};
 
 void pollTouch() {
   for (int i = 0; i < 3; i++) {
+    if (touchPins[i] < 0) continue;
     const bool on = digitalRead(touchPins[i]) == HIGH;
     if (on == touchState[i]) continue;
     const uint32_t now = millis();
@@ -69,8 +70,10 @@ void setup() {
   Serial.println("keys: i rescan, s sensors on/off, e servos on/off, c center, a/d yaw, w/x pitch, v sweep");
   sensors::begin();
   Serial.println(servos::begin() ? "PCA9685: ok, 50 Hz, outputs off (press e)" : "PCA9685: not found at 0x40");
-  for (int i = 0; i < 3; i++) pinMode(touchPins[i], INPUT_PULLDOWN);  // pull-down: an unplugged pad reads as released
-  Serial.printf("touch pads on GPIO %d, %d, %d\n", PIN_TOUCH_1, PIN_TOUCH_2, PIN_TOUCH_3);
+  for (int i = 0; i < 3; i++) {
+    if (touchPins[i] >= 0) pinMode(touchPins[i], INPUT_PULLDOWN);  // pull-down: an unplugged pad reads as released
+  }
+  Serial.printf("touch pads on GPIO %d, %d, %d (-1 = not assigned)\n", PIN_TOUCH_1, PIN_TOUCH_2, PIN_TOUCH_3);
 }
 
 void loop() {

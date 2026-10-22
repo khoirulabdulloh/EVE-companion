@@ -10,7 +10,7 @@ Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not
 
 The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). Pin map approved by the user on 2026-10-21 (firmware env `eve_c5`). Not tested on hardware. Diagram: [wiring-main-c5.svg](wiring-main-c5.svg). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
 
-Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); 13/14 are USB (native port); 11/12 are UART0 (USB-UART port: flashing and logs); 28 is BOOT (strapping, must be high at boot) and is left free. Strapping pins 2, 3, 7, 25, 26, 27 only matter at reset (only GPIO28 sets the boot mode), so they carry ESP outputs or pulled-up lines only, never a sensor output. The C5 has one I2S peripheral, so mic and amp share BCLK and WS in full-duplex mode. SPI SCLK/MOSI use the IO MUX pins (6/7) so the display can run above 40 MHz.
+Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); GPIO15 is on the header but is the PSRAM chip select on N16R8 modules, so it is unusable; 13/14 are USB (native port); 11/12 are UART0 (USB-UART port: flashing and logs); 28 is BOOT (strapping, must be high at boot) and is left free. Strapping pins 2, 3, 7, 25, 26, 27 only matter at reset (only GPIO28 sets the boot mode), so they carry ESP outputs or pulled-up lines only, never a sensor output. The C5 has one I2S peripheral, so mic and amp share BCLK and WS in full-duplex mode. SPI SCLK/MOSI use the IO MUX pins (6/7) so the display can run above 40 MHz.
 
 | Function | Signal | GPIO | Notes |
 |---|---|---|---|
@@ -26,7 +26,7 @@ Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); 13/14 are
 | | BL | n/a | Tie to 3V3 |
 | I2C bus | SDA | 10 | VL53L0X, PCA9685, INA219, MPU6050 (addresses unchanged) |
 | | SCL | 26 | Strapping; pulled up, which is safe |
-| Touch TTP223 | pad 1, 2, 3 | 24, 23, 15 | Digital outputs, 3.3 V supply |
+| Touch TTP223 | pad 1, 2, 3 | 24, 23, (none) | Digital outputs, 3.3 V supply. Pad 3 was on GPIO15, which is the in-package PSRAM chip select (MSPI CS1) on the N16R8: driving it crashed the board on 2026-10-22. New pin pending |
 | LED rings WS2812B | DIN | 27 | Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series |
 | Servo driver | PCA9685 OE | 4 | Add 10 kΩ pull-up to 3V3 so servos stay off during boot |
 | | PCA9685 channels | n/a | CH0 = head yaw, CH1 = head pitch (firmware `servos.h`) |
