@@ -50,6 +50,8 @@ namespace sensors {
 
 void begin() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
+  mpuOk = tofOk = false;  // begin() may run again as a rescan
+  inaAddr = -1;
   Serial.print("I2C scan:");
   int found = 0;
   for (uint8_t a = 1; a < 127; a++) {
