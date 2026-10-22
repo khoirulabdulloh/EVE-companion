@@ -26,7 +26,7 @@ Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); GPIO15 is
 | | BL | n/a | Tie to 3V3 |
 | I2C bus | SDA | 10 | VL53L0X, PCA9685, INA219, MPU6050 (addresses unchanged) |
 | | SCL | 26 | Strapping; pulled up, which is safe |
-| Touch TTP223 | pad 1, 2, 3 | 24, 23, (none) | Digital outputs, 3.3 V supply. Pad 3 was on GPIO15, which is the in-package PSRAM chip select (MSPI CS1) on the N16R8: driving it crashed the board on 2026-10-22. New pin pending |
+| Touch TTP223 | pad 1, 2, 3 | 24, 23, (none) | Digital outputs, 3.3 V supply. Pad 3 was on GPIO15, which is the in-package PSRAM chip select (MSPI CS1) on the N16R8: driving it crashed the board on 2026-10-22. User decision 2026-10-22: two pads for now; a third pad can come later via an I2C GPIO expander |
 | LED rings WS2812B | DIN | 27 | Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series |
 | Servo driver | PCA9685 OE | 4 | Add 10 kΩ pull-up to 3V3 so servos stay off during boot |
 | | PCA9685 channels | n/a | CH0 = head yaw, CH1 = head pitch (firmware `servos.h`) |
