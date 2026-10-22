@@ -61,7 +61,7 @@ Tasks
 - [x] I2C bus bring-up with all addresses verified (INA219 at 0x41) — 2026-10-22 on the C5 with `eve_c5_sensors` (serial key `i` rescans): 0x29 VL53L0X, 0x40 PCA9685 (+ all-call 0x70), 0x41 INA219 (A0 soldered), 0x68 MPU6050 (WHO_AM_I 0x74: clone or MPU-6500 family; readings plausible). INA219 not yet in the battery path
 - [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin — `firmware/main/src/servos.*`: 50 Hz, CH0 yaw, CH1 pitch, +-60 deg clamp, OE kill pin; both servos moved correctly on the C5 bench 2026-10-22 (user confirmed). Smoothing not done yet
 - [ ] Head gestures tied to emotions (nod, tilt, look around)
-- [ ] Touch events (pet, tap) → reactions
+- [ ] Touch events (pet, tap) → reactions — pads 1 (GPIO 24) and 2 (GPIO 23) report press/release on the C5 bench 2026-10-22; pad 3 needs a new pin (GPIO15 is PSRAM CS); reactions not done
 - [ ] ToF proximity → "someone is near" behavior
 - [ ] IMU: shake, pick-up, fall detection (thresholds tuned, gated during servo/speaker activity)
 - [ ] LED rings: state indication (listening, thinking, speaking)
