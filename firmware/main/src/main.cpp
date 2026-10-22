@@ -1,8 +1,10 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
+// Audio bench test over the serial monitor: t = tone, l = mic level, r = record 3 s and play back.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
 
+#include "audio.h"
 #include "eyes.h"
 #include "pins.h"
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
@@ -17,6 +19,56 @@ uint32_t nextBlinkMs = 0;
 uint32_t nextLookMs = 0;
 uint32_t nextReportMs = 0;
 
+// The tests block the eyes while they run; that is fine for a bench check.
+void playTone() {
+  int16_t block[256];
+  uint32_t phase = 0;
+  for (uint32_t sent = 0; sent < AUDIO_RATE / 2; sent += 256) {  // 0.5 s at 440 Hz, about 1/8 full scale
+    for (int i = 0; i < 256; i++, phase++) block[i] = 4000 * sinf(2 * PI * 440 * phase / AUDIO_RATE);
+    audio::write(block, 256);
+  }
+  Serial.println("tone: done");
+}
+
+void printMicLevel() {
+  int16_t block[1600];  // 100 ms
+  for (int n = 0; n < 30; n++) {
+    const size_t got = audio::read(block, 1600);
+    int peak = 0;
+    float sum = 0;
+    for (size_t i = 0; i < got; i++) {
+      peak = max(peak, abs(block[i]));
+      sum += float(block[i]) * block[i];
+    }
+    Serial.printf("mic: %u samples, rms %.0f, peak %d\n", got, got ? sqrtf(sum / got) : 0.0f, peak);
+  }
+}
+
+void recordAndPlay() {
+  const size_t count = AUDIO_RATE * 3;
+  int16_t* rec = static_cast<int16_t*>(malloc(count * sizeof(int16_t)));
+  if (!rec) {
+    Serial.println("record: out of memory");
+    return;
+  }
+  Serial.println("record: speak now (3 s)");
+  const size_t got = audio::read(rec, count);
+  Serial.printf("record: %u samples, playing back\n", got);
+  audio::write(rec, got);
+  free(rec);
+  Serial.println("record: done");
+}
+
+void handleSerial() {
+  switch (Serial.read()) {
+    case 't': playTone(); break;
+    case 'l': printMicLevel(); break;
+    case 'r': recordAndPlay(); break;
+    default: return;
+  }
+  eyes.invalidate();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -24,6 +76,8 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
+  Serial.printf("Audio: %s | serial keys: t = tone, l = mic level, r = record and play back\n",
+                audio::begin() ? "ok" : "I2S init failed");
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
@@ -31,6 +85,7 @@ void setup() {
 }
 
 void loop() {
+  if (Serial.available()) handleSerial();
   const uint32_t now = millis();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   if (expressions.count() > 0 && now >= nextExpressionMs) {
