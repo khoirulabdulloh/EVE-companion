@@ -58,7 +58,7 @@ Acceptance (targets, to be measured)
 Hardware: PCA9685, 2× SG90/MG90S metal, 3× TTP223, VL53L0X, MPU6050, WS2812B rings, level shifter, caps.
 
 Tasks
-- [ ] I2C bus bring-up with all addresses verified (INA219 at 0x41)
+- [ ] I2C bus bring-up with all addresses verified (INA219 at 0x41) — bench test in `firmware/main/src/sensors.*` (serial key `s`). 2026-10-22 on the C5: scan finds 0x29 (VL53L0X, ranging ok) and 0x68 (MPU6050, WHO_AM_I 0x74, so a clone or MPU-6500 family; readings plausible). INA219 does not answer at any address yet; PCA9685 not connected
 - [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin
 - [ ] Head gestures tied to emotions (nod, tilt, look around)
 - [ ] Touch events (pet, tap) → reactions

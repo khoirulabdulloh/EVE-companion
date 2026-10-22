@@ -1,12 +1,14 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
-// Audio bench test over the serial monitor: t = tone, l = mic level, r = record 3 s and play back.
+// Bench tests over the serial monitor: d = display colors, t = tone, l = mic level, r = record 3 s and play back,
+// s = I2C sensor readings on/off (printed every second).
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
 
 #include "audio.h"
 #include "eyes.h"
 #include "pins.h"
+#include "sensors.h"
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
 #include "expressions.h"
 Expressions expressions;
@@ -18,6 +20,8 @@ Eyes eyes;
 uint32_t nextBlinkMs = 0;
 uint32_t nextLookMs = 0;
 uint32_t nextReportMs = 0;
+bool sensorReport = true;
+uint32_t nextSensorMs = 0;
 
 // The tests block the eyes while they run; that is fine for a bench check.
 void playTone() {
@@ -59,8 +63,36 @@ void recordAndPlay() {
   Serial.println("record: done");
 }
 
+// Re-initializes the display at a slow 4 MHz (rules out long wires) and fills solid colors.
+// Stays at 4 MHz until reset.
+void displayTest() {
+  Adafruit_ST7789& tft = eyes.tft();
+  tft.setSPISpeed(4000000);
+  tft.sendCommand(ST77XX_SWRESET);
+  delay(150);
+  tft.sendCommand(ST77XX_SLPOUT);
+  delay(500);
+  const uint8_t colmod = 0x55;  // 16-bit color
+  tft.sendCommand(ST77XX_COLMOD, &colmod, 1);
+  tft.sendCommand(ST77XX_INVON);
+  tft.sendCommand(ST77XX_NORON);
+  tft.sendCommand(ST77XX_DISPON);
+  delay(100);
+  tft.setRotation(1);
+  const uint16_t colors[] = {ST77XX_RED, ST77XX_GREEN, ST77XX_BLUE, ST77XX_WHITE};
+  const char* names[] = {"red", "green", "blue", "white"};
+  for (int i = 0; i < 4; i++) {
+    Serial.printf("display: %s\n", names[i]);
+    tft.fillScreen(colors[i]);
+    delay(1500);
+  }
+  Serial.println("display: done (SPI stays at 4 MHz until reset)");
+}
+
 void handleSerial() {
   switch (Serial.read()) {
+    case 'd': displayTest(); break;
+    case 's': sensorReport = !sensorReport; return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -76,8 +108,9 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial keys: t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | serial keys: d = display test, s = sensors, t = tone, l = mic level, r = record and play back\n",
                 audio::begin() ? "ok" : "I2S init failed");
+  sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
@@ -87,6 +120,10 @@ void setup() {
 void loop() {
   if (Serial.available()) handleSerial();
   const uint32_t now = millis();
+  if (sensorReport && now >= nextSensorMs) {
+    sensors::print();
+    nextSensorMs = now + 1000;
+  }
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   if (expressions.count() > 0 && now >= nextExpressionMs) {
     const int frames = expressions.frameCount(demoExpression);
