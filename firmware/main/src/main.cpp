@@ -1,6 +1,6 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
-// Bench tests over the serial monitor: d = display colors, t = tone, l = mic level, r = record 3 s and play back,
+// Bench tests over the serial monitor: d = display colors, p = display pin blink, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second).
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
@@ -89,9 +89,30 @@ void displayTest() {
   Serial.println("display: done (SPI stays at 4 MHz until reset)");
 }
 
+// Wiring check: each display signal pin blinks slowly (1 s high, 1 s low, 4 times) so it can be
+// followed with a multimeter at the display module. Restarts afterwards to give the pins back to SPI.
+void displayPinTest() {
+  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC};
+  const char* names[] = {"SCLK", "MOSI/DIN", "CS", "DC"};
+  for (int i = 0; i < 4; i++) {
+    Serial.printf("pin test: %s (GPIO %d) blinking, measure at the display module\n", names[i], pins[i]);
+    pinMode(pins[i], OUTPUT);
+    for (int n = 0; n < 4; n++) {
+      digitalWrite(pins[i], HIGH);
+      delay(1000);
+      digitalWrite(pins[i], LOW);
+      delay(1000);
+    }
+  }
+  Serial.println("pin test: done, restarting");
+  delay(100);
+  ESP.restart();
+}
+
 void handleSerial() {
   switch (Serial.read()) {
     case 'd': displayTest(); break;
+    case 'p': displayPinTest(); break;
     case 's': sensorReport = !sensorReport; return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
@@ -108,7 +129,7 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial keys: d = display test, s = sensors, t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | serial keys: d = display test, p = display pin test, s = sensors, t = tone, l = mic level, r = record and play back\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
