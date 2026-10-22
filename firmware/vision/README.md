@@ -19,7 +19,9 @@ Without `src/secrets.h` the board starts its own access point `EVE-Vision` (pass
 
 ## Ports on the Freenove board
 
-The board has two USB-C ports. The **USB-UART** port (CH343) is for flashing and logs. The **USB-OTG** port (native USB, GPIO 19/20) is the webcam. Webcam apps on the PC show "EVE Vision"; frames only appear while the preview is on.
+The board has two USB-C ports. The **USB-UART** port (CH343) is for flashing and logs. The **USB-OTG** port (native USB, GPIO 19/20) is the webcam. Webcam apps on the PC show "EVE Vision". Opening the webcam from a PC turns the preview on by itself (it is a deliberate local action over a cable); the WiFi stream still needs the preview switch.
+
+**USB-only dashboard:** open `tools/usb-dashboard.html` in Chrome or Edge with both ports plugged in. It shows the webcam video (OTG port) and controls the board over the USB-UART port with the same JSON commands as the Main link, plus `{"cmd":"status"}` (who is in view, fps, people). No WiFi needed. Log lines share the USB-UART port with the JSON replies, so the page skips anything that is not JSON. Tested from a PC: `ping`, `status` and `list` answer over COM15. The page itself and the webcam video are not yet tested in a browser.
 
 ## Build and flash
 

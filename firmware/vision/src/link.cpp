@@ -12,17 +12,21 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "stream.h"
+#include "vision.h"
 
 static const char *TAG = "link";
-static const uart_port_t PORT = UART_NUM_1;
+static const uart_port_t PORT = UART_NUM_1;      // link to the Main board
+static const uart_port_t USB_PORT = UART_NUM_0;  // USB-UART (CH343): same commands for a PC, logs share the line
 static SemaphoreHandle_t s_tx_lock;
 
-static void send_line(const char *json) {
+static void send_to(uart_port_t port, const char *json) {
   xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-  uart_write_bytes(PORT, json, strlen(json));
-  uart_write_bytes(PORT, "\n", 1);
+  uart_write_bytes(port, json, strlen(json));
+  uart_write_bytes(port, "\n", 1);
   xSemaphoreGive(s_tx_lock);
 }
+
+static void send_line(const char *json) { send_to(PORT, json); }
 
 // Names are restricted by faces_valid_name(), so they need no JSON escaping.
 void link_send_face(const char *id, float conf, float x, float y) {
@@ -39,17 +43,25 @@ void link_send_enroll_result(const char *id, bool ok) {
   send_line(buf);
 }
 
-static void send_ack(const char *cmd, bool ok) {
+static void send_ack(uart_port_t port, const char *cmd, bool ok) {
   char buf[96];
   snprintf(buf, sizeof(buf), "{\"t\":\"ack\",\"cmd\":\"%s\",\"ok\":%s}", cmd, ok ? "true" : "false");
-  send_line(buf);
+  send_to(port, buf);
 }
 
-static void handle_line(const char *line) {
+static void send_json(uart_port_t port, cJSON *out) {
+  char *s = cJSON_PrintUnformatted(out);
+  send_to(port, s);
+  cJSON_free(s);
+  cJSON_Delete(out);
+}
+
+// Replies go back on the port the command came from.
+static void handle_line(uart_port_t from, const char *line) {
   cJSON *msg = cJSON_Parse(line);
   const cJSON *cmd = msg ? cJSON_GetObjectItem(msg, "cmd") : nullptr;
   if (!cJSON_IsString(cmd)) {
-    send_line("{\"t\":\"err\",\"msg\":\"bad json\"}");
+    send_to(from, "{\"t\":\"err\",\"msg\":\"bad json\"}");
     cJSON_Delete(msg);
     return;
   }
@@ -58,46 +70,63 @@ static void handle_line(const char *line) {
   const char *name = cJSON_IsString(id) ? id->valuestring : "";
 
   if (strcmp(c, "ping") == 0) {
-    send_line("{\"t\":\"pong\"}");
+    send_to(from, "{\"t\":\"pong\"}");
   } else if (strcmp(c, "enroll") == 0) {
-    send_ack(c, faces_request_enroll(name));  // result follows as "enrolled"
+    send_ack(from, c, faces_request_enroll(name));  // result follows as "enrolled" on the Main link
   } else if (strcmp(c, "forget") == 0) {
-    send_ack(c, faces_valid_name(name) && faces_forget(name) > 0);
+    send_ack(from, c, faces_valid_name(name) && faces_forget(name) > 0);
   } else if (strcmp(c, "forget_all") == 0) {
     faces_forget_all();
-    send_ack(c, true);
+    send_ack(from, c, true);
   } else if (strcmp(c, "stream") == 0) {
     stream_set_enabled(cJSON_IsTrue(cJSON_GetObjectItem(msg, "on")));
-    send_ack(c, true);
+    send_ack(from, c, true);
   } else if (strcmp(c, "list") == 0) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "t", "people");
     cJSON *ids = cJSON_AddArrayToObject(out, "ids");
     for (const auto &p : faces_list()) cJSON_AddItemToArray(ids, cJSON_CreateString(p.first.c_str()));
-    char *s = cJSON_PrintUnformatted(out);
-    send_line(s);
-    cJSON_free(s);
-    cJSON_Delete(out);
+    send_json(from, out);
+  } else if (strcmp(c, "status") == 0) {
+    VisionStatus v = vision_status();
+    cJSON *out = cJSON_CreateObject();
+    cJSON_AddStringToObject(out, "t", "status");
+    cJSON_AddBoolToObject(out, "present", v.present);
+    cJSON_AddNumberToObject(out, "faces", v.count);
+    cJSON_AddStringToObject(out, "id", v.name.c_str());
+    cJSON_AddNumberToObject(out, "conf", v.similarity);
+    cJSON_AddNumberToObject(out, "fps", v.fps);
+    cJSON_AddBoolToObject(out, "stream", stream_enabled());
+    cJSON_AddStringToObject(out, "enroll", faces_enroll_message().c_str());
+    cJSON *people = cJSON_AddArrayToObject(out, "people");
+    for (const auto &p : faces_list()) {
+      cJSON *o = cJSON_CreateObject();
+      cJSON_AddStringToObject(o, "id", p.first.c_str());
+      cJSON_AddNumberToObject(o, "samples", p.second);
+      cJSON_AddItemToArray(people, o);
+    }
+    send_json(from, out);
   } else {
-    send_line("{\"t\":\"err\",\"msg\":\"unknown cmd\"}");
+    send_to(from, "{\"t\":\"err\",\"msg\":\"unknown cmd\"}");
   }
   cJSON_Delete(msg);
 }
 
-static void rx_task(void *) {
+static void rx_task(void *arg) {
+  const uart_port_t port = (uart_port_t)(intptr_t)arg;
   char line[256];
   size_t len = 0;
   bool overflow = false;
   uint8_t ch;
   for (;;) {
-    if (uart_read_bytes(PORT, &ch, 1, portMAX_DELAY) != 1) continue;
+    if (uart_read_bytes(port, &ch, 1, portMAX_DELAY) != 1) continue;
     if (ch == '\r') continue;
     if (ch == '\n') {
       line[len] = 0;
       if (overflow) {
-        send_line("{\"t\":\"err\",\"msg\":\"line too long\"}");
-      } else if (len > 0) {
-        handle_line(line);
+        send_to(port, "{\"t\":\"err\",\"msg\":\"line too long\"}");
+      } else if (len > 0 && line[0] == '{') {  // ignore anything that is not a JSON command
+        handle_line(port, line);
       }
       len = 0;
       overflow = false;
@@ -131,7 +160,11 @@ void link_init() {
   ESP_ERROR_CHECK(uart_driver_install(PORT, 1024, 1024, 0, nullptr, 0));
   ESP_ERROR_CHECK(uart_param_config(PORT, &cfg));
   ESP_ERROR_CHECK(uart_set_pin(PORT, LINK_TX_PIN, LINK_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE));
-  xTaskCreate(rx_task, "link_rx", 4096, nullptr, 4, nullptr);
+  xTaskCreate(rx_task, "link_rx", 4096, (void *)(intptr_t)PORT, 4, nullptr);
+  // Commands from a PC on the USB-UART port. Logs keep using the console on
+  // the same pins; a driver on UART0 only adds the receive side.
+  ESP_ERROR_CHECK(uart_driver_install(USB_PORT, 1024, 1024, 0, nullptr, 0));
+  xTaskCreate(rx_task, "usb_rx", 4096, (void *)(intptr_t)USB_PORT, 4, nullptr);
   xTaskCreate(heartbeat_task, "link_hb", 3072, nullptr, 3, nullptr);
   ESP_LOGI(TAG, "UART1 TX=%d RX=%d @ %d", LINK_TX_PIN, LINK_RX_PIN, LINK_BAUD);
 }

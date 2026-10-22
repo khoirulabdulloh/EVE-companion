@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EVE Vision (USB)</title>
+<style>
+  :root { --bg:#f6f7f9; --card:#fff; --text:#1d2330; --muted:#677084; --line:#dde1e8; --accent:#2f6fde; --danger:#c43c3c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --card:#1d2128; --text:#e7eaf0; --muted:#9aa3b5; --line:#2f3540; --accent:#6c9cf0; --danger:#e06a6a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  main { max-width:720px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:14px; margin-bottom:14px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .muted { color:var(--muted); font-size:13px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  input, select { flex:1; min-width:140px; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  button { padding:8px 12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.5; cursor:default; }
+  button.ghost { background:transparent; color:var(--danger); border:1px solid var(--danger); }
+  video { width:100%; max-width:480px; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; margin-top:10px; }
+  table { width:100%; border-collapse:collapse; }
+  td { padding:6px 0; border-top:1px solid var(--line); }
+  td:last-child { text-align:right; }
+  #seen { font-size:18px; font-weight:600; }
+</style>
+</head>
+<body>
+<main>
+  <h1>EVE Vision over USB</h1>
+  <p class="muted">Open this file in Chrome or Edge. Plug in both USB-C ports of the Vision board: the <b>OTG</b> port gives the video (webcam "EVE Vision"), the <b>USB-UART</b> port gives the controls. No WiFi needed.</p>
+
+  <section>
+    <h2>Camera (USB-OTG port)</h2>
+    <div class="row">
+      <select id="cams"></select>
+      <button id="camStart">Start video</button>
+    </div>
+    <video id="video" autoplay muted playsinline></video>
+    <p class="muted" id="camMsg"></p>
+  </section>
+
+  <section>
+    <h2>Controls (USB-UART port)</h2>
+    <div class="row">
+      <button id="connect">Connect</button>
+      <span class="muted" id="linkMsg">Not connected</span>
+    </div>
+    <div id="seen" style="margin-top:10px">-</div>
+    <div class="muted" id="meta"></div>
+  </section>
+
+  <section>
+    <h2>Teach a face</h2>
+    <p class="muted">Only enroll people who have agreed. One face in view, good light. Add 3 to 5 samples per person, turning the head slightly between them.</p>
+    <div class="row">
+      <input id="name" maxlength="31" placeholder="Name, e.g. ahmed">
+      <button id="enroll" disabled>Add sample</button>
+    </div>
+    <p class="muted" id="enrollMsg"></p>
+  </section>
+
+  <section>
+    <h2>Known people</h2>
+    <table id="people"></table>
+    <p class="muted" id="empty">Nobody enrolled yet.</p>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost" id="forgetAll" disabled>Delete everyone</button>
+    </div>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let port = null, writer = null, connected = false;
+
+// ---- video: the board shows up as a normal webcam
+async function listCams() {
+  try {
+    const probe = await navigator.mediaDevices.getUserMedia({ video: true });  // needed so labels are visible
+    probe.getTracks().forEach((t) => t.stop());
+  } catch (e) { $('camMsg').textContent = 'Camera access denied: ' + e.message; return; }
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+  $('cams').textContent = '';
+  for (const c of cams) {
+    const o = document.createElement('option');
+    o.value = c.deviceId;
+    o.textContent = c.label || 'camera';
+    if (/eve vision/i.test(c.label)) o.selected = true;
+    $('cams').appendChild(o);
+  }
+}
+
+$('camStart').onclick = async () => {
+  if (!$('cams').options.length) await listCams();
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: $('cams').value } } });
+    $('video').srcObject = stream;
+    $('camMsg').textContent = 'Video is on while this page is open.';
+  } catch (e) { $('camMsg').textContent = 'Could not open the camera: ' + e.message; }
+};
+
+// ---- controls: JSON lines over the USB-UART port (logs share the line, so non-JSON lines are skipped)
+async function send(obj) {
+  if (writer) await writer.write(new TextEncoder().encode(JSON.stringify(obj) + '\n'));
+}
+
+function handle(msg) {
+  if (msg.t === 'status') {
+    $('seen').textContent = msg.present ? `${msg.id || '...'}${msg.id && msg.id !== 'unknown' ? ` (${msg.conf.toFixed(2)})` : ''}` : 'Nobody';
+    $('meta').textContent = `${msg.faces} face(s) in frame, ${msg.fps.toFixed(1)} fps`;
+    $('enrollMsg').textContent = msg.enroll;
+    renderPeople(msg.people);
+  } else if (msg.t === 'ack' && !msg.ok) {
+    $('enrollMsg').textContent = `${msg.cmd} failed`;
+  }
+}
+
+function renderPeople(people) {
+  const t = $('people');
+  t.textContent = '';
+  for (const p of people) {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = `${p.id} (${p.samples} sample${p.samples === 1 ? '' : 's'})`;
+    const b = document.createElement('button');
+    b.className = 'ghost';
+    b.textContent = 'Forget';
+    b.onclick = () => { if (confirm(`Delete all face data for ${p.id}?`)) send({ cmd: 'forget', id: p.id }); };
+    tr.insertCell().appendChild(b);
+  }
+  $('empty').hidden = people.length > 0;
+}
+
+async function readLoop() {
+  const reader = port.readable.getReader();
+  let buf = '';
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buf += new TextDecoder().decode(value);
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim();
+        buf = buf.slice(i + 1);
+        const j = line.indexOf('{');
+        if (j < 0) continue;
+        try { handle(JSON.parse(line.slice(j))); } catch (e) { /* a log line interleaved with JSON */ }
+      }
+      if (buf.length > 4096) buf = '';
+    }
+  } finally { reader.releaseLock(); }
+}
+
+function setConnected(on) {
+  connected = on;
+  $('enroll').disabled = $('forgetAll').disabled = !on;
+  $('connect').textContent = on ? 'Disconnect' : 'Connect';
+  $('linkMsg').textContent = on ? 'Connected' : 'Not connected';
+}
+
+$('connect').onclick = async () => {
+  if (connected) {
+    connected = false;
+    try { await writer.close(); await port.close(); } catch (e) {}
+    writer = port = null;
+    setConnected(false);
+    return;
+  }
+  if (!('serial' in navigator)) { $('linkMsg').textContent = 'This browser has no Web Serial. Use Chrome or Edge.'; return; }
+  try {
+    port = await navigator.serial.requestPort();
+    await port.open({ baudRate: 115200 });
+    writer = port.writable.getWriter();
+    setConnected(true);
+    readLoop().catch(() => {}).finally(() => setConnected(false));
+  } catch (e) { $('linkMsg').textContent = 'Could not open the port: ' + e.message; }
+};
+
+$('enroll').onclick = () => {
+  const name = $('name').value.trim();
+  if (!name) { $('enrollMsg').textContent = 'Type a name first'; return; }
+  $('enrollMsg').textContent = 'Look at the camera';
+  send({ cmd: 'enroll', id: name });
+};
+$('forgetAll').onclick = () => { if (confirm('Delete face data for everyone?')) send({ cmd: 'forget_all' }); };
+
+setInterval(() => { if (connected) send({ cmd: 'status' }); }, 1000);
+</script>
+</body>
+</html>

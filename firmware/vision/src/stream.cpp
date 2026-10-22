@@ -39,7 +39,9 @@ void stream_client_add() { s_clients = s_clients + 1; }
 void stream_client_remove() { s_clients = s_clients - 1; }
 void stream_set_uvc_active(bool active) { s_uvc_active = active; }
 
-bool stream_wanted() { return s_enabled && (s_clients > 0 || s_uvc_active); }
+// A PC opening the USB webcam is an explicit local action, so it needs no
+// separate "preview on"; the WiFi stream still requires the preview switch.
+bool stream_wanted() { return s_uvc_active || (s_enabled && s_clients > 0); }
 
 void stream_publish(const camera_fb_t *fb) {
   uint8_t *jpg = nullptr;

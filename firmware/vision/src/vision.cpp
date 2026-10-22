@@ -65,8 +65,9 @@ static void vision_task(void *) {
     }
 
     frames++;
-    if (now - fps_start >= 2000) {
+    if (now - fps_start >= 10000) {
       fps = frames * 1000.0f / (now - fps_start);
+      ESP_LOGI(TAG, "%.1f fps, %d face(s) in view", fps, r.count);
       frames = 0;
       fps_start = now;
     }
