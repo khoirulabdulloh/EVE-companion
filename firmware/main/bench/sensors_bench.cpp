@@ -3,7 +3,7 @@
 // Prints MPU6050, VL53L0X and INA219 readings twice a second.
 // Serial keys: i = rescan I2C, s = sensor printing on/off,
 //   e = servo outputs on/off, c = center, a/d = yaw -/+10, w/x = pitch +/-10, v = slow sweep,
-//   t = speaker test tones (MAX98357A), + / - = tone volume.
+//   t = speaker test tones (MAX98357A), + / - = tone volume, l = mic level, r = record 3 s and play back.
 #include <Arduino.h>
 
 #include "audio.h"
@@ -32,6 +32,41 @@ void playTones() {
   int16_t silence[256] = {};
   for (int n = 0; n < 8; n++) audio::write(silence, 256);  // flush so the last tone does not repeat from the DMA buffers
   Serial.println("speaker: done");
+}
+
+// Mic level every 100 ms for 3 s. Quiet room vs. talking should differ clearly; all zeros or a
+// constant value means no data from the INMP441.
+void printMicLevel() {
+  int16_t block[1600];  // 100 ms
+  audio::read(block, 1600);  // drop stale samples queued while nobody was reading
+  for (int n = 0; n < 30; n++) {
+    const size_t got = audio::read(block, 1600);
+    int peak = 0;
+    float sum = 0;
+    for (size_t i = 0; i < got; i++) {
+      peak = max(peak, abs(block[i]));
+      sum += float(block[i]) * block[i];
+    }
+    Serial.printf("mic: rms %5.0f  peak %5d  first %6d\n", got ? sqrtf(sum / got) : 0.0f, peak, got ? block[0] : 0);
+  }
+}
+
+void recordAndPlay() {
+  const size_t count = AUDIO_RATE * 3;
+  int16_t* rec = static_cast<int16_t*>(malloc(count * sizeof(int16_t)));
+  if (!rec) {
+    Serial.println("record: out of memory");
+    return;
+  }
+  audio::read(rec, 1600);  // drop stale samples
+  Serial.println("record: speak now (3 s)");
+  const size_t got = audio::read(rec, count);
+  Serial.printf("record: %u samples, playing back\n", got);
+  audio::write(rec, got);
+  int16_t silence[256] = {};
+  for (int n = 0; n < 8; n++) audio::write(silence, 256);
+  free(rec);
+  Serial.println("record: done");
 }
 
 void pollTouch() {
@@ -78,6 +113,8 @@ void handleKey(char k) {
       sweep(kServoPitch);
       break;
     case 't': playTones(); return;
+    case 'l': printMicLevel(); return;
+    case 'r': recordAndPlay(); return;
     case '+': toneAmp = min(toneAmp * 2, 32000); Serial.printf("speaker: amplitude %d\n", toneAmp); return;
     case '-': toneAmp = max(toneAmp / 2, 250); Serial.printf("speaker: amplitude %d\n", toneAmp); return;
     default: return;
@@ -89,7 +126,7 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Serial.printf("EVE I2C bench | chip: %s\n", ESP.getChipModel());
-  Serial.println("keys: i rescan, s sensors on/off, e servos on/off, c center, a/d yaw, w/x pitch, v sweep, t tones, +/- volume");
+  Serial.println("keys: i rescan, s sensors on/off, e servos on/off, c center, a/d yaw, w/x pitch, v sweep, t tones, +/- volume, l mic level, r record");
   sensors::begin();
   Serial.println(servos::begin() ? "PCA9685: ok, 50 Hz, outputs off (press e)" : "PCA9685: not found at 0x40");
   for (int i = 0; i < 3; i++) {
