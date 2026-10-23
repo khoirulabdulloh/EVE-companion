@@ -1,10 +1,12 @@
-// Bench firmware (env eve_c5_sensors): I2C sensors, head servos and touch pads; no display, audio or expressions.
+// Bench firmware (env eve_c5_sensors): I2C sensors, head servos, touch pads and speaker; no display or expressions.
 // Touch pads (TTP223, active high) print an event on every press and release.
 // Prints MPU6050, VL53L0X and INA219 readings twice a second.
 // Serial keys: i = rescan I2C, s = sensor printing on/off,
-//   e = servo outputs on/off, c = center, a/d = yaw -/+10, w/x = pitch +/-10, v = slow sweep.
+//   e = servo outputs on/off, c = center, a/d = yaw -/+10, w/x = pitch +/-10, v = slow sweep,
+//   t = speaker test tones (MAX98357A), + / - = tone volume.
 #include <Arduino.h>
 
+#include "audio.h"
 #include "pins.h"
 #include "sensors.h"
 #include "servos.h"
@@ -14,6 +16,23 @@ uint32_t nextPrintMs = 0;
 const int touchPins[3] = {PIN_TOUCH_1, PIN_TOUCH_2, PIN_TOUCH_3};
 bool touchState[3] = {false, false, false};
 uint32_t touchSinceMs[3] = {0, 0, 0};
+int toneAmp = 4000;  // of 32767; starts at about 1/8 full scale
+
+// 440, 880 and 1320 Hz for 0.5 s each, so a missing or distorted tone is easy to notice.
+void playTones() {
+  Serial.printf("speaker: tones 440/880/1320 Hz, amplitude %d\n", toneAmp);
+  int16_t block[256];
+  for (int f : {440, 880, 1320}) {
+    uint32_t phase = 0;
+    for (uint32_t sent = 0; sent < AUDIO_RATE / 2; sent += 256) {
+      for (int i = 0; i < 256; i++, phase++) block[i] = toneAmp * sinf(2 * PI * f * phase / AUDIO_RATE);
+      audio::write(block, 256);
+    }
+  }
+  int16_t silence[256] = {};
+  for (int n = 0; n < 8; n++) audio::write(silence, 256);  // flush so the last tone does not repeat from the DMA buffers
+  Serial.println("speaker: done");
+}
 
 void pollTouch() {
   for (int i = 0; i < 3; i++) {
@@ -58,6 +77,9 @@ void handleKey(char k) {
       sweep(kServoYaw);
       sweep(kServoPitch);
       break;
+    case 't': playTones(); return;
+    case '+': toneAmp = min(toneAmp * 2, 32000); Serial.printf("speaker: amplitude %d\n", toneAmp); return;
+    case '-': toneAmp = max(toneAmp / 2, 250); Serial.printf("speaker: amplitude %d\n", toneAmp); return;
     default: return;
   }
   printServos();
@@ -67,13 +89,15 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Serial.printf("EVE I2C bench | chip: %s\n", ESP.getChipModel());
-  Serial.println("keys: i rescan, s sensors on/off, e servos on/off, c center, a/d yaw, w/x pitch, v sweep");
+  Serial.println("keys: i rescan, s sensors on/off, e servos on/off, c center, a/d yaw, w/x pitch, v sweep, t tones, +/- volume");
   sensors::begin();
   Serial.println(servos::begin() ? "PCA9685: ok, 50 Hz, outputs off (press e)" : "PCA9685: not found at 0x40");
   for (int i = 0; i < 3; i++) {
     if (touchPins[i] >= 0) pinMode(touchPins[i], INPUT_PULLDOWN);  // pull-down: an unplugged pad reads as released
   }
   Serial.printf("touch pads on GPIO %d, %d, %d (-1 = not assigned)\n", PIN_TOUCH_1, PIN_TOUCH_2, PIN_TOUCH_3);
+  Serial.printf("I2S audio: %s (BCLK %d, LRC %d, DIN %d)\n", audio::begin() ? "ok" : "init failed", PIN_AMP_BCLK,
+                PIN_AMP_LRC, PIN_AMP_DIN);
 }
 
 void loop() {
