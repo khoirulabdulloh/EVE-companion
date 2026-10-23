@@ -61,6 +61,17 @@ void recordAndPlay() {
   audio::read(rec, 1600);  // drop stale samples
   Serial.println("record: speak now (3 s)");
   const size_t got = audio::read(rec, count);
+  // Noise gate for the playback only: 10 ms blocks quieter than the background hiss are turned
+  // down to 1/10, so the pauses between words play back nearly silent.
+  constexpr size_t kGateBlock = AUDIO_RATE / 100;
+  constexpr float kGateRms = 1500;
+  for (size_t b = 0; b + kGateBlock <= got; b += kGateBlock) {
+    float sum = 0;
+    for (size_t i = b; i < b + kGateBlock; i++) sum += float(rec[i]) * rec[i];
+    if (sqrtf(sum / kGateBlock) < kGateRms) {
+      for (size_t i = b; i < b + kGateBlock; i++) rec[i] /= 10;
+    }
+  }
   Serial.printf("record: %u samples, playing back\n", got);
   audio::write(rec, got);
   int16_t silence[256] = {};

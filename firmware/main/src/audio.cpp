@@ -10,9 +10,9 @@ namespace {
 constexpr size_t CHUNK = 256;  // samples per I2S transfer
 int32_t rxBuf[CHUNK];  // separate buffers so mic and speaker can later run in different tasks
 int32_t txBuf[CHUNK];
-// Mic gain: 24-bit sample >> kMicShift. 8 kept only the top 16 bits and was far too quiet for
-// speech on the C5 bench (2026-10-23); 4 (+24 dB) was audible but still quiet, so 3 (+30 dB).
-constexpr int kMicShift = 3;
+// Mic gain on the 24-bit sample. 1/256 (top 16 bits only) was far too quiet for speech on the
+// C5 bench (2026-10-23); 1/16 (+24 dB) was audible but quiet, 1/8 (+30 dB) hissed. 0.09 is about +27 dB.
+constexpr float kMicGain = 0.09f;
 float dcX = 0, dcY = 0;  // DC blocker state
 
 #if defined(EVE_BOARD_C5)
@@ -50,7 +50,7 @@ size_t read(int16_t* samples, size_t count) {
       const float x = float(rxBuf[i] >> 8);  // 24-bit sample
       dcY = x - dcX + 0.996f * dcY;
       dcX = x;
-      samples[done + i] = int16_t(constrain(int32_t(dcY) >> kMicShift, -32768, 32767));
+      samples[done + i] = int16_t(constrain(int32_t(dcY * kMicGain), -32768, 32767));
     }
     done += got;
   }
