@@ -11,8 +11,8 @@ constexpr size_t CHUNK = 256;  // samples per I2S transfer
 int32_t rxBuf[CHUNK];  // separate buffers so mic and speaker can later run in different tasks
 int32_t txBuf[CHUNK];
 // Mic gain: 24-bit sample >> kMicShift. 8 kept only the top 16 bits and was far too quiet for
-// speech on the C5 bench (2026-10-23); 4 is +24 dB. Tune further with real recordings.
-constexpr int kMicShift = 4;
+// speech on the C5 bench (2026-10-23); 4 (+24 dB) was audible but still quiet, so 3 (+30 dB).
+constexpr int kMicShift = 3;
 float dcX = 0, dcY = 0;  // DC blocker state
 
 #if defined(EVE_BOARD_C5)

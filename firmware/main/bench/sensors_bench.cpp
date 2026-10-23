@@ -37,10 +37,10 @@ void playTones() {
 // Mic level every 100 ms for 3 s. Quiet room vs. talking should differ clearly; all zeros or a
 // constant value means no data from the INMP441.
 void printMicLevel() {
-  int16_t block[1600];  // 100 ms
-  audio::read(block, 1600);  // drop stale samples queued while nobody was reading
+  int16_t block[AUDIO_RATE / 10];  // 100 ms
+  audio::read(block, AUDIO_RATE / 10);  // drop stale samples queued while nobody was reading
   for (int n = 0; n < 30; n++) {
-    const size_t got = audio::read(block, 1600);
+    const size_t got = audio::read(block, AUDIO_RATE / 10);
     int peak = 0;
     float sum = 0;
     for (size_t i = 0; i < got; i++) {
