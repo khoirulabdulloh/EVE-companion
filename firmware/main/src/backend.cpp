@@ -14,7 +14,9 @@ namespace {
 constexpr size_t kChunkSamples = 480;        // 20 ms
 constexpr size_t kPlayBufferBytes = 64000;   // about 1.3 s of reply audio
 constexpr size_t kMicBufferBytes = 9600;     // 200 ms
-constexpr uint32_t kMicMuteAfterPlayMs = 300;  // half duplex: no mic while EVE talks (echo)
+// Half duplex: no mic while EVE talks, nor shortly after. 300 ms let the speaker's tail through and
+// EVE answered herself (C5 bench 2026-10-25).
+constexpr uint32_t kMicMuteAfterPlayMs = 800;
 
 WebSocketsClient ws;
 StreamBufferHandle_t playBuffer;

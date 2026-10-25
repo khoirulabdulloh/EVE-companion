@@ -56,7 +56,8 @@ class OpenAIRealtime:
                 "type": "realtime",
                 "instructions": self._instructions,
                 "audio": {
-                    "input": {"format": pcm, "turn_detection": {"type": "server_vad"}},
+                    # Threshold above the 0.5 default: room noise and speaker echo triggered replies.
+                    "input": {"format": pcm, "turn_detection": {"type": "server_vad", "threshold": 0.6}},
                     "output": {"format": pcm},
                 },
             },
