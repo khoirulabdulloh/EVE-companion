@@ -31,7 +31,7 @@ class Conversation:
                         await self._robot.send(payload[i:i + AUDIO_FRAME_BYTES])
                 elif kind == "text":
                     log.info("EVE: %s", payload)
-                    await self._robot.send(json.dumps({"t": "say", "text": payload}))
+                    await self._robot.send(json.dumps({"t": "say", "text": payload}, ensure_ascii=False))
                 else:
                     await self._robot.send(json.dumps({"t": kind}))
         except Exception:

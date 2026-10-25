@@ -62,10 +62,13 @@ void endConversation() {
 // Prints the "text" field of {"t":"say","text":"..."} as "EVE: ...". Minimal JSON unescaping:
 // \" \\ \/ and \n; other escapes (such as é) are printed as they are.
 void printSay(const char* json) {
-  const char* p = strstr(json, "\"text\":\"");
+  const char* p = strstr(json, "\"text\":");
   if (!p) return;
+  p += 7;
+  while (*p == ' ') p++;
+  if (*p != '"') return;
   String line = "EVE: ";
-  for (p += 8; *p && *p != '"'; p++) {
+  for (p++; *p && *p != '"'; p++) {
     if (*p == '\\' && p[1]) {
       p++;
       if (*p == 'n') {

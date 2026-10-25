@@ -2,7 +2,8 @@
 // images from the `expr` flash partition are played one after another when present.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), c = start/end a conversation (also touch pad 1),
-// >text = say something to EVE in writing (starts a conversation if needed).
+// any longer line = say something to EVE in writing (starts a conversation if needed).
+// Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
 
@@ -146,26 +147,20 @@ void displaySoftSpiTest() {
   ESP.restart();
 }
 
-// Reads the rest of a `>` line (the serial monitor sends characters as they are typed) and sends
-// it to EVE as text; the reply comes back as speech.
-void sendTypedMessage() {
-  String text;
-  const uint32_t deadline = millis() + 60000;
-  while (millis() < deadline) {
-    const int c = Serial.read();
-    if (c < 0) continue;
-    if (c == '\r' || c == '\n') break;
-    text += static_cast<char>(c);
-  }
-  text.trim();
-  if (text.length() > 0) backend::sendText(text.c_str());
-}
+// Serial input is line based: a single letter + Enter runs a bench test, any longer line is a
+// message to EVE (a leading > is optional). The serial monitor sends either the whole line at once
+// (Arduino IDE; set the line ending to Newline) or one character per key press (pio device monitor).
+String serialLine;
 
-void handleSerial() {
-  switch (Serial.read()) {
+void runCommand(char key) {
+  // The conversation tasks own the mic and speaker; a second reader breaks the I2S RX channel.
+  if (backend::inConversation() && strchr("tlr", key)) {
+    Serial.println("end the conversation first (c)");
+    return;
+  }
+  switch (key) {
     case 'b': displaySoftSpiTest(); break;
     case 'c': backend::toggleConversation(); return;
-    case '>': sendTypedMessage(); return;
     case 'd': displayTest(); break;
     case 'k': displaySpiActivityTest(); break;
     case 'p': displayPinTest(); break;
@@ -173,9 +168,28 @@ void handleSerial() {
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
-    default: return;
+    default: Serial.printf("unknown command '%c'\n", key); return;
   }
   eyes.invalidate();
+}
+
+void handleSerial() {
+  while (Serial.available()) {
+    const char c = Serial.read();
+    if (c != '\r' && c != '\n') {
+      serialLine += c;
+      continue;
+    }
+    serialLine.trim();
+    if (serialLine.startsWith(">")) serialLine.remove(0, 1);
+    serialLine.trim();
+    if (serialLine.length() == 1) {
+      runCommand(serialLine[0]);
+    } else if (serialLine.length() > 1) {
+      backend::sendText(serialLine.c_str());
+    }
+    serialLine = "";
+  }
 }
 
 void setup() {
@@ -185,7 +199,7 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial keys: c = conversation, >text = message, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors, t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | serial commands (letter + Enter): c = conversation, longer text = message to EVE, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors, t = tone, l = mic level, r = record and play back\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
