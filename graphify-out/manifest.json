@@ -1,32 +1,32 @@
 {
   "CLAUDE.md": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130436,
-    "ast_hash": "244ecf37c898405a909e207de0040125",
+    "mtime": 1792954598.1386585,
+    "seen": 1792954607.1019382,
+    "ast_hash": "9e3f99a02a3c371b4a8e5c02f475ba04",
     "semantic_hash": ""
   },
   "PARTLIST.md": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130467,
-    "ast_hash": "f3010232806fb52934e96e281d46cfe0",
+    "mtime": 1792574048.0,
+    "seen": 1792954607.1019392,
+    "ast_hash": "87e4cbb161eaea241cec01e5479df2a0",
     "semantic_hash": ""
   },
   "PLAN.md": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130491,
-    "ast_hash": "0155aae33ad7a30639e1d42ff00e59a0",
+    "mtime": 1792954598.1529205,
+    "seen": 1792954607.1019402,
+    "ast_hash": "8281a99a7fc373c065b414a460e8cb9c",
     "semantic_hash": ""
   },
   "README.id.md": {
-    "mtime": 1792427658.0481262,
-    "seen": 1792427805.0130506,
-    "ast_hash": "ab15af5e53b79f20482dd2792edf5067",
+    "mtime": 1792574048.0,
+    "seen": 1792954607.1019413,
+    "ast_hash": "cca746e21dc6246f08e23e817af524e6",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1792427657.9702287,
-    "seen": 1792427805.0130522,
-    "ast_hash": "e545f04865a54a3a6eff40928fb7145c",
+    "mtime": 1792574048.0,
+    "seen": 1792954607.101942,
+    "ast_hash": "934214a6f7daf20aa38c52f101656266",
     "semantic_hash": ""
   },
   "backend/eve_backend/__init__.py": {
@@ -36,15 +36,15 @@
     "semantic_hash": ""
   },
   "backend/eve_backend/config.py": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0129917,
-    "ast_hash": "20dd2ccd6391ca6d267acf6cac07604f",
+    "mtime": 1792954054.6590905,
+    "seen": 1792954607.1018898,
+    "ast_hash": "1aa89d94bf1c90924b0452b5fabc11e2",
     "semantic_hash": ""
   },
   "firmware/main/src/expressions.cpp": {
-    "mtime": 1792400432.0,
-    "seen": 1792427805.0129948,
-    "ast_hash": "c745b82778caba5bcddb674a14d6e061",
+    "mtime": 1792648813.0,
+    "seen": 1792954607.101899,
+    "ast_hash": "c55b9ab63f3b14f183be71cae03e9dc0",
     "semantic_hash": ""
   },
   "firmware/main/src/expressions.h": {
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "firmware/main/src/main.cpp": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130014,
-    "ast_hash": "0c0c4d31e497dae19ab1552528a064ce",
+    "mtime": 1792954164.9283853,
+    "seen": 1792954607.1019053,
+    "ast_hash": "42cb25adfab2f5e36bd1e90bfb5b3f1f",
     "semantic_hash": ""
   },
   "firmware/main/src/pins.h": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.013003,
-    "ast_hash": "1a5e8a478041f6c04d5b80b6812894f3",
+    "mtime": 1792674092.0,
+    "seen": 1792954607.1019065,
+    "ast_hash": "fec36c72d45bb1195204d2d26fd4065d",
     "semantic_hash": ""
   },
   "firmware/vision/build.ps1": {
@@ -288,21 +288,201 @@
     "semantic_hash": ""
   },
   "hardware/pinout.md": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130699,
-    "ast_hash": "ab5150c8e0b10ddae487dbc13dde4a6c",
+    "mtime": 1792674092.0,
+    "seen": 1792954607.1019561,
+    "ast_hash": "806fb32023088f0c229fe2a3633b9b86",
     "semantic_hash": ""
   },
   "hardware/wiring.md": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130715,
-    "ast_hash": "dd82492a261f185a442608c7089ea0cf",
+    "mtime": 1792574883.0,
+    "seen": 1792954607.1019568,
+    "ast_hash": "ad9ae8248d99ff535de935daca2afbd8",
     "semantic_hash": ""
   },
   "tools/expression-converter.html": {
     "mtime": 1792411534.0,
     "seen": 1792427805.013073,
     "ast_hash": "4c6e2f08bb82dd29fb903818fd803650",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/__main__.py": {
+    "mtime": 1792954068.9540896,
+    "seen": 1792954607.101887,
+    "ast_hash": "07a6db76a1f89ab208c888a949f6c2bb",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/providers.py": {
+    "mtime": 1792954054.6973338,
+    "seen": 1792954607.1018915,
+    "ast_hash": "c99b3172581de531bb2cc0206f910adc",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/server.py": {
+    "mtime": 1792954106.2650216,
+    "seen": 1792954607.1018932,
+    "ast_hash": "f1663423c8fb4eb44d34e291d4d5c2d4",
+    "semantic_hash": ""
+  },
+  "firmware/main/bench/sensors_bench.cpp": {
+    "mtime": 1792726173.0,
+    "seen": 1792954607.1018941,
+    "ast_hash": "011273f897780d580fbfa18796751664",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/audio.cpp": {
+    "mtime": 1792726161.0,
+    "seen": 1792954607.1018949,
+    "ast_hash": "0398a49e08656337f3d85f95342bc501",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/audio.h": {
+    "mtime": 1792725976.0,
+    "seen": 1792954607.1018956,
+    "ast_hash": "83a8b18764264f05741c7e14641b79ec",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/backend.cpp": {
+    "mtime": 1792954144.0079727,
+    "seen": 1792954607.1018965,
+    "ast_hash": "ebab28f2db02fd65d3ffa105f46b34fe",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/backend.h": {
+    "mtime": 1792954143.9206364,
+    "seen": 1792954607.1018977,
+    "ast_hash": "2e8dfbc9d709e45c9b60ed02d328a779",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/secrets.example.h": {
+    "mtime": 1792954143.968757,
+    "seen": 1792954607.1019075,
+    "ast_hash": "5279aaaa974349eaa41f0a75a8e7fa0a",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/sensors.cpp": {
+    "mtime": 1792651088.0,
+    "seen": 1792954607.1019084,
+    "ast_hash": "1395d7e25d5a1e0a98ed43a3ae6a5a78",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/sensors.h": {
+    "mtime": 1792650455.0,
+    "seen": 1792954607.1019094,
+    "ast_hash": "d14bc5fe7d6a12ba1bf56e11bbb90545",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/servos.cpp": {
+    "mtime": 1792652094.0,
+    "seen": 1792954607.1019104,
+    "ast_hash": "67c62ae79f4ef627b90e67978c8aac61",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/servos.h": {
+    "mtime": 1792652094.0,
+    "seen": 1792954607.101911,
+    "ast_hash": "6e6b638d74545359186cb5bda24ec030",
+    "semantic_hash": ""
+  },
+  "backend/README.md": {
+    "mtime": 1792954082.3121893,
+    "seen": 1792954607.1019437,
+    "ast_hash": "d5f238b28def4c26cf9f12f486dfc36d",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/persona.txt": {
+    "mtime": 1792954054.7409258,
+    "seen": 1792954607.101945,
+    "ast_hash": "78d7bc3eaea828e80670f36f0c9aa7fb",
+    "semantic_hash": ""
+  },
+  "backend/requirements.txt": {
+    "mtime": 1792954068.9854088,
+    "seen": 1792954607.1019459,
+    "ast_hash": "00145e047007137f9bb2a6e431ca3f1f",
+    "semantic_hash": ""
+  },
+  "assets/expressions/11_blink_320x240.png": {
+    "mtime": 1792505986.0,
+    "seen": 1792954607.1019588,
+    "ast_hash": "a32eb0335be0815c09e1d083271ca88e",
+    "semantic_hash": ""
+  },
+  "assets/expressions/confused/1.png": {
+    "mtime": 1792508963.0,
+    "seen": 1792954607.1019597,
+    "ast_hash": "6e0e936863eff45ac431297bf23236df",
+    "semantic_hash": ""
+  },
+  "assets/expressions/cool/1.png": {
+    "mtime": 1792508962.0,
+    "seen": 1792954607.1019604,
+    "ast_hash": "3e5bd48eb453c4f58b4dffb33464b673",
+    "semantic_hash": ""
+  },
+  "assets/expressions/crying/1.png": {
+    "mtime": 1792508962.0,
+    "seen": 1792954607.1019611,
+    "ast_hash": "e7cea7b96ba554f742b21cf2f9266d9a",
+    "semantic_hash": ""
+  },
+  "assets/expressions/happy/1.png": {
+    "mtime": 1792508961.0,
+    "seen": 1792954607.101962,
+    "ast_hash": "03c50390b63c48e642a1e3fa4a3488fc",
+    "semantic_hash": ""
+  },
+  "assets/expressions/neutral/1.png": {
+    "mtime": 1792508965.0,
+    "seen": 1792954607.1019628,
+    "ast_hash": "7fbb074842a8cce261290a6ac32e412a",
+    "semantic_hash": ""
+  },
+  "assets/expressions/neutral/2.png": {
+    "mtime": 1792508959.0,
+    "seen": 1792954607.1019635,
+    "ast_hash": "d9ddae66c71cd6acc9f04715919cfa6e",
+    "semantic_hash": ""
+  },
+  "assets/expressions/sad/1.png": {
+    "mtime": 1792569294.0,
+    "seen": 1792954607.1019645,
+    "ast_hash": "be8f088fbea55ae39bbb747d7d38e863",
+    "semantic_hash": ""
+  },
+  "assets/expressions/sleepy/1.png": {
+    "mtime": 1792508963.0,
+    "seen": 1792954607.1019654,
+    "ast_hash": "02a02fbfaf003b514d4a9b935f45aab0",
+    "semantic_hash": ""
+  },
+  "assets/expressions/tasty/1.png": {
+    "mtime": 1792508965.0,
+    "seen": 1792954607.1019661,
+    "ast_hash": "67a00552a5389862187a15b3db912443",
+    "semantic_hash": ""
+  },
+  "hardware/wiring-main-c5.png": {
+    "mtime": 1792574890.0,
+    "seen": 1792954607.101967,
+    "ast_hash": "59eb8f5cfebc56579794d4697c251235",
+    "semantic_hash": ""
+  },
+  "hardware/wiring-main-c5.svg": {
+    "mtime": 1792574883.0,
+    "seen": 1792954607.1019678,
+    "ast_hash": "228269d6773871c488ea8ea6590ba033",
+    "semantic_hash": ""
+  },
+  "hardware/wiring-main.png": {
+    "mtime": 1792572398.0,
+    "seen": 1792954607.1019685,
+    "ast_hash": "8678970064add073040c76a462db36a3",
+    "semantic_hash": ""
+  },
+  "hardware/wiring-main.svg": {
+    "mtime": 1792572394.0,
+    "seen": 1792954607.1019695,
+    "ast_hash": "8569d4d5c70caf4344b56f0070a37698",
     "semantic_hash": ""
   }
 }

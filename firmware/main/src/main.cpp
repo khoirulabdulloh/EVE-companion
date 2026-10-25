@@ -1,11 +1,12 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
-// s = I2C sensor readings on/off (printed every second).
+// s = I2C sensor readings on/off (printed every second), c = start/end a conversation (also touch pad 1).
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
 
 #include "audio.h"
+#include "backend.h"
 #include "eyes.h"
 #include "pins.h"
 #include "sensors.h"
@@ -22,6 +23,7 @@ uint32_t nextLookMs = 0;
 uint32_t nextReportMs = 0;
 bool sensorReport = true;
 uint32_t nextSensorMs = 0;
+bool touch1Was = false;
 
 // The tests block the eyes while they run; that is fine for a bench check.
 void playTone() {
@@ -146,6 +148,7 @@ void displaySoftSpiTest() {
 void handleSerial() {
   switch (Serial.read()) {
     case 'b': displaySoftSpiTest(); break;
+    case 'c': backend::toggleConversation(); return;
     case 'd': displayTest(); break;
     case 'k': displaySpiActivityTest(); break;
     case 'p': displayPinTest(); break;
@@ -165,24 +168,31 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial keys: d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors, t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | serial keys: c = conversation, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors, t = tone, l = mic level, r = record and play back\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
+  pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
+  backend::begin();
 }
 
 void loop() {
   if (Serial.available()) handleSerial();
+  backend::loop();
+  const bool touch1 = digitalRead(PIN_TOUCH_1) == HIGH;
+  if (touch1 && !touch1Was) backend::toggleConversation();
+  touch1Was = touch1;
   const uint32_t now = millis();
   if (sensorReport && now >= nextSensorMs) {
     sensors::print();
     nextSensorMs = now + 1000;
   }
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
-  if (expressions.count() > 0 && now >= nextExpressionMs) {
+  // The expression demo blocks for about a second, too long while a conversation streams audio.
+  if (expressions.count() > 0 && now >= nextExpressionMs && !backend::inConversation()) {
     const int frames = expressions.frameCount(demoExpression);
     const uint32_t t0 = millis();
     for (int f = 0; f < frames; f++) {

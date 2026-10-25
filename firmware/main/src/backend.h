@@ -1,0 +1,11 @@
+// WiFi + WebSocket link to the Python backend: streams mic audio up and plays reply audio.
+// Protocol: backend/README.md. Credentials come from secrets.h (copy secrets.example.h); without it
+// the link stays off and the rest of the firmware runs as before.
+#pragma once
+
+namespace backend {
+void begin();
+void loop();                // call every loop iteration
+void toggleConversation();  // start or end a conversation (touch pad 1 or serial key c)
+bool inConversation();
+}  // namespace backend

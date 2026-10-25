@@ -40,8 +40,8 @@ Tasks
 - [ ] Emotion set: happy, talking, curious, sad, excited, sleepy (+ dizzy later)
 - [x] I2S microphone capture and I2S speaker playback working independently — code written and builds for all three boards (`firmware/main/src/audio.*`, 24 kHz mono since 2026-10-23, full duplex on the C5); serial test keys `t` tone, `l` mic level, `r` record 3 s and play back. Speaker playback confirmed on the C5 2026-10-23 (MAX98357A test tones heard, user confirmed); mic record-and-play-back audible on the C5 2026-10-23 (user confirmed); mic gain about +27 dB (+30 dB hissed), bench playback uses a simple noise gate; record-and-play-back sounds OK (user confirmed 2026-10-23)
 - [ ] Wake word on-device (ESP-SR)
-- [ ] WebSocket audio streaming Main ↔ backend
-- [ ] Backend: OpenAI Realtime bridge, persona prompt, config-driven model name
+- [ ] WebSocket audio streaming Main ↔ backend — code written 2026-10-25 (`firmware/main/src/backend.*`, protocol in `backend/README.md`): 24 kHz PCM both ways, conversation started/ended by touch pad 1 or serial key `c` (no wake word yet), half duplex (mic muted while EVE talks). Builds for eve_c5 and eve_s3; not run on hardware (needs `secrets.h` with WiFi and the backend IP)
+- [ ] Backend: OpenAI Realtime bridge, persona prompt, config-driven model name — code written 2026-10-25 (`backend/eve_backend`: provider interface with OpenAI Realtime and an `echo` bench provider, persona in `persona.txt`, model from `EVE_REALTIME_MODEL`). Echo path tested on the PC with a fake robot client; OpenAI path not run yet (no API key on this PC)
 - [ ] Emotion control: model → backend → Main (function call or structured event) drives the eyes
 - [ ] Mouth/"talking" animation synced to playback
 - [ ] Idle behaviors: blink, look around, fall asleep after inactivity

@@ -83,7 +83,7 @@ Vision firmware (`firmware/vision`, env `eve_vision`, ESP-IDF): run `firmware\vi
 
 Upload/monitor: `pio run -e <env> -t upload`, `pio device monitor` (not yet run: needs a board).
 
-Backend: config only so far. `PYTHONPATH=backend python -c "from eve_backend.config import load_settings; print(load_settings())"`. Run and test commands TBD.
+Backend: `cd backend; python -m pip install -r requirements.txt; python -m eve_backend` (reads `backend/.env`; `EVE_PROVIDER=echo` tests the audio path without an API key). Robot protocol and setup: [backend/README.md](backend/README.md). The Main board needs `firmware/main/src/secrets.h` (copy `secrets.example.h`) for WiFi and the backend address; without it the link stays off.
 
 ## Definition of done (any task)
 
