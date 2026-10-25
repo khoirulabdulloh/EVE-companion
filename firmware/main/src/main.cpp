@@ -1,7 +1,7 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
-// s = I2C sensor readings on/off (printed every second), c = start/end a conversation (also touch pad 1),
+// s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s), c = start/end a conversation (also touch pad 1),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -24,6 +24,7 @@ uint32_t nextBlinkMs = 0;
 uint32_t nextLookMs = 0;
 uint32_t nextReportMs = 0;
 bool sensorReport = true;
+bool frameReport = false;  // "last frame / free heap" every 5 s, toggled with f
 uint32_t nextSensorMs = 0;
 bool touch1Was = false;
 
@@ -165,6 +166,7 @@ void runCommand(char key) {
     case 'k': displaySpiActivityTest(); break;
     case 'p': displayPinTest(); break;
     case 's': sensorReport = !sensorReport; return;
+    case 'f': frameReport = !frameReport; return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -199,7 +201,7 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial commands (letter + Enter): c = conversation, longer text = message to EVE, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors, t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | serial commands (letter + Enter): c = conversation, longer text = message to EVE, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors on/off, f = frame/heap on/off, t = tone, l = mic level, r = record and play back\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
@@ -246,7 +248,7 @@ void loop() {
     nextLookMs = now + random(1200, 3500);
   }
   eyes.update(now);
-  if (now >= nextReportMs) {
+  if (frameReport && now >= nextReportMs) {
     Serial.printf("last frame: %.1f ms, free heap: %u\n", eyes.lastFrameMs(), ESP.getFreeHeap());
     nextReportMs = now + 5000;
   }
