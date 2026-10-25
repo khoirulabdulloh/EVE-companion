@@ -14,6 +14,7 @@ class Expressions {
   int begin();
   int count() const { return header_.count; }
   int find(const char* name) const;  // -1 if unknown
+  const char* name(int expression) const { return header_.entries[expression].name; }
   int frameCount(int expression) const;
   // Draws one frame full-screen. Returns false on error.
   bool drawFrame(Adafruit_ST7789& tft, int expression, int frame);

@@ -90,39 +90,49 @@ void begin() {
   Serial.println(inaAddr >= 0 ? "INA219: ok" : "INA219: not found at 0x41 or 0x40");
 }
 
-void print() {
-  if (mpuOk) {
-    uint8_t b[14];
-    if (readRegs(kMpuAddr, 0x3B, b, 14)) {
-      auto v = [&](int i) { return int16_t((b[i] << 8) | b[i + 1]); };
-      // Default ranges: +-2 g (16384 LSB/g), +-250 dps (131 LSB/dps).
-      Serial.printf("acc g %.2f %.2f %.2f | gyro dps %.1f %.1f %.1f | ", v(0) / 16384.0f, v(2) / 16384.0f,
-                    v(4) / 16384.0f, v(8) / 131.0f, v(10) / 131.0f, v(12) / 131.0f);
-    } else {
-      Serial.print("mpu read error | ");
+Readings read() {
+  Readings r;
+  uint8_t b[14];
+  if (mpuOk && readRegs(kMpuAddr, 0x3B, b, 14)) {
+    auto v = [&](int i) { return int16_t((b[i] << 8) | b[i + 1]); };
+    // Default ranges: +-2 g (16384 LSB/g), +-250 dps (131 LSB/dps).
+    for (int i = 0; i < 3; i++) {
+      r.accG[i] = v(2 * i) / 16384.0f;
+      r.gyroDps[i] = v(8 + 2 * i) / 131.0f;
     }
+    r.imu = true;
   }
   if (tofOk) {
     const uint16_t mm = tof.readRangeContinuousMillimeters();
-    if (tof.timeoutOccurred()) {
-      Serial.print("tof timeout | ");
-    } else if (mm >= 8190) {
-      Serial.print("tof out of range | ");
-    } else {
-      Serial.printf("tof %u mm | ", mm);
-    }
+    r.tof = true;
+    r.distanceMm = (tof.timeoutOccurred() || mm >= 8190) ? -1 : mm;
   }
   if (inaAddr >= 0) {
     const int bus = readReg16(inaAddr, 0x02);
     const int shunt = readReg16(inaAddr, 0x01);
     if (bus >= 0 && shunt >= 0) {
-      const float volts = (bus >> 3) * 0.004f;               // 4 mV per bit
-      const float shuntMv = int16_t(shunt) * 0.01f;          // 10 uV per bit
-      Serial.printf("bus %.2f V, current %.0f mA", volts, shuntMv / kShuntOhms);
-    } else {
-      Serial.print("ina read error");
+      r.busVolts = (bus >> 3) * 0.004f;                       // 4 mV per bit
+      r.currentMa = int16_t(shunt) * 0.01f / kShuntOhms;      // 10 uV per bit
+      r.power = true;
     }
   }
+  return r;
+}
+
+void print() {
+  const Readings r = read();
+  if (r.imu) {
+    Serial.printf("acc g %.2f %.2f %.2f | gyro dps %.1f %.1f %.1f | ", r.accG[0], r.accG[1], r.accG[2], r.gyroDps[0],
+                  r.gyroDps[1], r.gyroDps[2]);
+  }
+  if (r.tof) {
+    if (r.distanceMm < 0) {
+      Serial.print("tof out of range | ");
+    } else {
+      Serial.printf("tof %d mm | ", r.distanceMm);
+    }
+  }
+  if (r.power) Serial.printf("bus %.2f V, current %.0f mA", r.busVolts, r.currentMa);
   Serial.println();
 }
 

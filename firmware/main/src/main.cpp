@@ -13,12 +13,19 @@
 #include "eyes.h"
 #include "pins.h"
 #include "sensors.h"
+#include "servos.h"
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
 #include "expressions.h"
 Expressions expressions;
 int demoExpression = 0;
 uint32_t nextExpressionMs = 0;
+int requestedExpression = -1;      // set by the set_expression tool, drawn by loop()
+uint32_t expressionHoldUntil = 0;  // the code-drawn eyes stay hidden until then
+constexpr uint32_t kExpressionHoldMs = 6000;
 #endif
+// Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
+constexpr float kYawLimitDeg = 45;
+constexpr float kPitchLimitDeg = 25;
 
 Eyes eyes;
 uint32_t nextBlinkMs = 0;
@@ -208,6 +215,59 @@ void handleSerial() {
   }
 }
 
+// Tools the model can call (declared in backend/eve_backend/providers.py). Runs in the WebSocket
+// callback, so it must return quickly: expressions are only queued here and drawn by loop().
+void runTool(const char* name, JsonObjectConst args, JsonObject result) {
+  if (strcmp(name, "read_sensors") == 0) {
+    const sensors::Readings r = sensors::read();
+    if (r.tof) result["distance_mm"] = r.distanceMm;  // -1 = nothing in range
+    if (r.imu) {
+      JsonArray acc = result["accel_g"].to<JsonArray>();
+      JsonArray gyro = result["gyro_dps"].to<JsonArray>();
+      for (int i = 0; i < 3; i++) {
+        acc.add(roundf(r.accG[i] * 100) / 100);
+        gyro.add(roundf(r.gyroDps[i] * 10) / 10);
+      }
+    }
+    if (r.power) {
+      result["supply_volts"] = roundf(r.busVolts * 100) / 100;
+      result["current_ma"] = lroundf(r.currentMa);
+    }
+    result["touch_pad_1"] = digitalRead(PIN_TOUCH_1) == HIGH;
+    result["touch_pad_2"] = digitalRead(PIN_TOUCH_2) == HIGH;
+    result["head_yaw_deg"] = servos::angle(kServoYaw);
+    result["head_pitch_deg"] = servos::angle(kServoPitch);
+  } else if (strcmp(name, "move_head") == 0) {
+    const float yaw = constrain(args["yaw_deg"] | servos::angle(kServoYaw), -kYawLimitDeg, kYawLimitDeg);
+    const float pitch = constrain(args["pitch_deg"] | servos::angle(kServoPitch), -kPitchLimitDeg, kPitchLimitDeg);
+    servos::enable(true);
+    servos::setAngle(kServoYaw, yaw);
+    servos::setAngle(kServoPitch, pitch);
+    result["ok"] = true;
+    result["yaw_deg"] = yaw;
+    result["pitch_deg"] = pitch;
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
+  } else if (strcmp(name, "set_expression") == 0) {
+    const int index = expressions.find(args["name"] | "");
+    if (index < 0) {
+      result["error"] = "unknown expression";
+    } else {
+      requestedExpression = index;
+      result["ok"] = true;
+    }
+#endif
+  } else {
+    result["error"] = "unknown tool";
+  }
+}
+
+void describeRobot(JsonObject hello) {
+  JsonArray names = hello["expressions"].to<JsonArray>();
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
+  for (int i = 0; i < expressions.count(); i++) names.add(expressions.name(i));
+#endif
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -222,8 +282,10 @@ void setup() {
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
+  if (!servos::begin()) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
-  backend::begin();
+  pinMode(PIN_TOUCH_2, INPUT);
+  backend::begin(runTool, describeRobot);
 }
 
 void loop() {
@@ -238,6 +300,21 @@ void loop() {
     nextSensorMs = now + 1000;
   }
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
+  if (requestedExpression >= 0) {
+    const int index = requestedExpression;
+    requestedExpression = -1;
+    for (int f = 0; f < expressions.frameCount(index); f++) {
+      if (f > 0) delay(150);
+      expressions.drawFrame(eyes.tft(), index, f);
+    }
+    expressionHoldUntil = millis() + kExpressionHoldMs;
+    nextExpressionMs = expressionHoldUntil + 4000;
+  }
+  if (now < expressionHoldUntil) return;
+  if (expressionHoldUntil != 0) {
+    expressionHoldUntil = 0;
+    eyes.invalidate();  // redraw the code-drawn eyes over the expression
+  }
   // The expression demo blocks for about a second, too long while a conversation streams audio.
   if (expressions.count() > 0 && now >= nextExpressionMs && !backend::inConversation()) {
     const int frames = expressions.frameCount(demoExpression);

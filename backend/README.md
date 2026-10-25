@@ -23,9 +23,11 @@ Robot → backend
 
 | Frame | Meaning |
 |---|---|
+| `{"t":"hello","expressions":[...]}` | Sent on connect: what the robot offers (expression names for `set_expression`) |
 | `{"t":"start"}` | Open a provider session (one conversation) |
 | binary | Microphone audio, only while a conversation is open |
 | `{"t":"text","text":"..."}` | Typed message (serial `>text`); the reply comes back as audio |
+| `{"t":"result","id":"...","result":{...}}` | Outcome of a tool call (`{"ok":true,...}` or `{"error":"..."}`) |
 | `{"t":"end"}` | Close the provider session |
 
 Backend → robot
@@ -35,5 +37,16 @@ Backend → robot
 | binary | Reply audio to play |
 | `{"t":"interrupt"}` | The user started talking: drop reply audio still queued |
 | `{"t":"say","text":"..."}` | What EVE is saying, as text (printed on the serial monitor) |
+| `{"t":"call","id":"...","name":"...","args":{...}}` | The model calls a tool on the robot body (below); the robot answers with `result` |
 | `{"t":"done"}` | The reply is complete |
 | `{"t":"end"}` | The provider session failed; the robot should end the conversation |
+
+## Robot tools
+
+The model can call these on the Main board (declared in `eve_backend/providers.py`, run by `runTool` in `firmware/main/src/main.cpp`):
+
+| Tool | Arguments | Robot does |
+|---|---|---|
+| `set_expression` | `name` (one of the robot's expressions) | Shows that expression for about 6 s, then the code-drawn eyes return |
+| `move_head` | `yaw_deg` (-45 left … 45 right), `pitch_deg` (-25 down … 25 up), both optional | Enables the servo outputs and moves; the firmware clamps to those limits. Direction signs are not yet checked on the real head |
+| `read_sensors` | none | Returns distance (mm, -1 = out of range), accelerometer and gyro, supply volts and current, touch pads, head angles |

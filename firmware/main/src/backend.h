@@ -3,9 +3,16 @@
 // the link stays off and the rest of the firmware runs as before.
 #pragma once
 
+#include <ArduinoJson.h>
+
 namespace backend {
 extern bool verbose;  // link status lines (WiFi, connect, reply done); EVE: lines and errors always print
-void begin();
+// Runs one tool call from the model; fill result with the outcome ({"ok":true,...} or {"error":"..."}).
+using ToolHandler = void (*)(const char* name, JsonObjectConst args, JsonObject result);
+// Adds what this robot offers to the hello message sent on connect (e.g. its expression names).
+using HelloHandler = void (*)(JsonObject hello);
+
+void begin(ToolHandler onTool, HelloHandler onHello);
 void loop();                // call every loop iteration
 void toggleConversation();  // start or end a conversation (touch pad 1 or serial key c)
 bool inConversation();

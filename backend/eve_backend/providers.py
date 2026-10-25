@@ -6,6 +6,7 @@ A provider yields events as (kind, payload) tuples:
   ("interrupt", None)  the user started talking: drop any reply audio still queued
   ("done", None)       the reply is complete
   ("text", str)        what EVE said, as text (OpenAI transcript of the reply audio)
+  ("call", dict)       the model calls a robot tool: {"id", "name", "args"}; answer with send_tool_result
 """
 import asyncio
 import base64
@@ -20,15 +21,53 @@ from .config import Settings
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
-Event = tuple[str, bytes | str | None]
+Event = tuple[str, bytes | str | dict | None]
 
 
 class Provider(Protocol):
     async def start(self) -> None: ...
     async def send_audio(self, pcm: bytes) -> None: ...
     async def send_text(self, text: str) -> None: ...
+    async def send_tool_result(self, call_id: str, result: dict) -> None: ...
     def events(self) -> AsyncIterator[Event]: ...
     async def close(self) -> None: ...
+
+
+def robot_tools(expressions: list[str]) -> list[dict]:
+    """Tools the model can call on the robot body. The Main board runs them (runTool in main.cpp)."""
+    tools = [
+        {
+            "type": "function",
+            "name": "move_head",
+            "description": "Turn your head. yaw_deg: -45 (your left) to 45 (your right), 0 = straight ahead. "
+                           "pitch_deg: -25 (down) to 25 (up). A value you leave out keeps its current angle.",
+            "parameters": {
+                "type": "object",
+                "properties": {"yaw_deg": {"type": "number"}, "pitch_deg": {"type": "number"}},
+            },
+        },
+        {
+            "type": "function",
+            "name": "read_sensors",
+            "description": "Read your body sensors: distance to the nearest object in front of you in mm "
+                           "(-1 = nothing within about 2 m), accelerometer (g) and gyro (deg/s) of your body, "
+                           "supply voltage and current, your two touch pads, and your current head angles.",
+            "parameters": {"type": "object", "properties": {}},
+        },
+    ]
+    if expressions:
+        tools.append({
+            "type": "function",
+            "name": "set_expression",
+            "description": "Show a facial expression on your face screen for a few seconds, "
+                           "to match your mood in the conversation.",
+            "parameters": {
+                "type": "object",
+                "properties": {"name": {"type": "string", "enum": expressions}},
+                "required": ["name"],
+            },
+        })
+    return tools
 
 
 class OpenAIRealtime:
@@ -36,12 +75,16 @@ class OpenAIRealtime:
 
     URL = "wss://api.openai.com/v1/realtime?model={model}"
 
-    def __init__(self, settings: Settings, instructions: str):
+    def __init__(self, settings: Settings, instructions: str, tools: list[dict]):
         if not settings.openai_api_key or not settings.realtime_model:
             raise ValueError("OPENAI_API_KEY and EVE_REALTIME_MODEL must be set in backend/.env")
         self._settings = settings
         self._instructions = instructions
+        self._tools = tools
         self._ws = None
+        # A tool result needs a new response.create, but only once the response that made the call is done.
+        self._responding = False
+        self._reply_pending = False
 
     async def start(self) -> None:
         self._ws = await connect(
@@ -55,6 +98,8 @@ class OpenAIRealtime:
             "session": {
                 "type": "realtime",
                 "instructions": self._instructions,
+                "tools": self._tools,
+                "tool_choice": "auto",
                 "audio": {
                     # Threshold above the 0.5 default: room noise and speaker echo triggered replies.
                     "input": {"format": pcm, "turn_detection": {"type": "server_vad", "threshold": 0.6}},
@@ -76,6 +121,16 @@ class OpenAIRealtime:
         })
         await self._send({"type": "response.create"})
 
+    async def send_tool_result(self, call_id: str, result: dict) -> None:
+        await self._send({
+            "type": "conversation.item.create",
+            "item": {"type": "function_call_output", "call_id": call_id, "output": json.dumps(result)},
+        })
+        if self._responding:
+            self._reply_pending = True
+        else:
+            await self._send({"type": "response.create"})
+
     async def events(self) -> AsyncIterator[Event]:
         async for message in self._ws:
             event = json.loads(message)
@@ -84,9 +139,18 @@ class OpenAIRealtime:
                 yield "audio", base64.b64decode(event["delta"])
             elif kind == "response.output_audio_transcript.done":
                 yield "text", event.get("transcript", "")
+            elif kind == "response.function_call_arguments.done":
+                yield "call", {"id": event["call_id"], "name": event["name"],
+                               "args": json.loads(event.get("arguments") or "{}")}
             elif kind == "input_audio_buffer.speech_started":
                 yield "interrupt", None
+            elif kind == "response.created":
+                self._responding = True
             elif kind == "response.done":
+                self._responding = False
+                if self._reply_pending:
+                    self._reply_pending = False
+                    await self._send({"type": "response.create"})
                 yield "done", None
             elif kind == "error":
                 log.error("openai: %s", event.get("error"))
@@ -118,6 +182,9 @@ class Echo:
     async def send_text(self, text: str) -> None:
         log.info("echo: ignoring text %r", text)
 
+    async def send_tool_result(self, call_id: str, result: dict) -> None:
+        pass
+
     async def events(self) -> AsyncIterator[Event]:
         while True:
             yield await self._queue.get()
@@ -126,9 +193,9 @@ class Echo:
         pass
 
 
-def make_provider(settings: Settings, instructions: str) -> Provider:
+def make_provider(settings: Settings, instructions: str, expressions: list[str]) -> Provider:
     if settings.provider == "openai":
-        return OpenAIRealtime(settings, instructions)
+        return OpenAIRealtime(settings, instructions, robot_tools(expressions))
     if settings.provider == "echo":
         return Echo()
     raise ValueError(f"unknown EVE_PROVIDER: {settings.provider!r}")

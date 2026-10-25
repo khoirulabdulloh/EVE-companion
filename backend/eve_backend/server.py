@@ -32,6 +32,9 @@ class Conversation:
                 elif kind == "text":
                     log.info("EVE: %s", payload)
                     await self._robot.send(json.dumps({"t": "say", "text": payload}, ensure_ascii=False))
+                elif kind == "call":
+                    log.info("tool call: %s %s", payload["name"], payload["args"])
+                    await self._robot.send(json.dumps({"t": "call", **payload}))
                 else:
                     await self._robot.send(json.dumps({"t": kind}))
         except Exception:
@@ -46,6 +49,7 @@ class Conversation:
 async def handle_robot(robot: ServerConnection, settings: Settings, instructions: str) -> None:
     log.info("robot connected from %s", robot.remote_address)
     conversation: Conversation | None = None
+    expressions: list[str] = []  # from the robot's hello
     try:
         async for message in robot:
             if isinstance(message, bytes):
@@ -54,9 +58,12 @@ async def handle_robot(robot: ServerConnection, settings: Settings, instructions
                 continue
             event = json.loads(message)
             kind = event.get("t")
-            if kind == "start" and conversation is None:
+            if kind == "hello":
+                expressions = event.get("expressions", [])
+                log.info("robot expressions: %s", ", ".join(expressions) or "none")
+            elif kind == "start" and conversation is None:
                 try:
-                    provider = make_provider(settings, instructions)
+                    provider = make_provider(settings, instructions, expressions)
                     await provider.start()
                 except Exception:
                     log.exception("could not start the provider")
@@ -67,6 +74,9 @@ async def handle_robot(robot: ServerConnection, settings: Settings, instructions
             elif kind == "text" and conversation is not None:
                 log.info("robot text: %s", event.get("text", ""))
                 await conversation.provider.send_text(event.get("text", ""))
+            elif kind == "result" and conversation is not None:
+                log.info("tool result: %s", event.get("result"))
+                await conversation.provider.send_tool_result(event["id"], event.get("result", {}))
             elif kind == "end" and conversation is not None:
                 await conversation.close()
                 conversation = None

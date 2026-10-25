@@ -5,6 +5,7 @@
 bool backend::verbose = false;
 
 #if __has_include("secrets.h")
+#include <ArduinoJson.h>
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <freertos/stream_buffer.h>
@@ -27,6 +28,8 @@ volatile bool connected = false;
 volatile bool conversing = false;
 volatile bool flushPlayback = false;
 volatile uint32_t lastPlayMs = 0;
+backend::ToolHandler toolHandler = nullptr;
+backend::HelloHandler helloHandler = nullptr;
 
 void micTask(void*) {
   int16_t block[kChunkSamples];
@@ -63,37 +66,19 @@ void endConversation() {
   Serial.println("backend: conversation ended");
 }
 
-// Prints the "text" field of {"t":"say","text":"..."} as "EVE: ...". Minimal JSON unescaping:
-// \" \\ \/ and \n; other escapes (such as é) are printed as they are.
-void printSay(const char* json) {
-  const char* p = strstr(json, "\"text\":");
-  if (!p) return;
-  p += 7;
-  while (*p == ' ') p++;
-  if (*p != '"') return;
-  String line = "EVE: ";
-  for (p++; *p && *p != '"'; p++) {
-    if (*p == '\\' && p[1]) {
-      p++;
-      if (*p == 'n') {
-        line += ' ';
-      } else {
-        if (*p != '"' && *p != '\\' && *p != '/') line += '\\';
-        line += *p;
-      }
-    } else {
-      line += *p;
-    }
-  }
-  Serial.println(line);
-}
-
 void onEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
-    case WStype_CONNECTED:
+    case WStype_CONNECTED: {
       connected = true;
       if (backend::verbose) Serial.println("backend: connected");
+      JsonDocument hello;
+      hello["t"] = "hello";
+      if (helloHandler) helloHandler(hello.as<JsonObject>());
+      String json;
+      serializeJson(hello, json);
+      ws.sendTXT(json);
       break;
+    }
     case WStype_DISCONNECTED:
       if (connected && backend::verbose) Serial.println("backend: disconnected");
       connected = false;
@@ -106,14 +91,32 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       }
       break;
     case WStype_TEXT: {
-      const char* text = reinterpret_cast<const char*>(payload);
-      if (strstr(text, "\"say\"")) {
-        printSay(text);
-      } else if (strstr(text, "\"interrupt\"")) {
+      JsonDocument msg;
+      if (deserializeJson(msg, payload, length)) break;
+      const char* kind = msg["t"] | "";
+      if (strcmp(kind, "say") == 0) {
+        Serial.printf("EVE: %s\n", msg["text"] | "");
+      } else if (strcmp(kind, "call") == 0) {
+        // A tool call from the model (set_expression, move_head, read_sensors): run it, send the result.
+        JsonDocument reply;
+        reply["t"] = "result";
+        reply["id"] = msg["id"];
+        JsonObject result = reply["result"].to<JsonObject>();
+        const char* name = msg["name"] | "";
+        if (backend::verbose) Serial.printf("backend: tool %s\n", name);
+        if (toolHandler) {
+          toolHandler(name, msg["args"].as<JsonObjectConst>(), result);
+        } else {
+          result["error"] = "no tools on this robot";
+        }
+        String json;
+        serializeJson(reply, json);
+        ws.sendTXT(json);
+      } else if (strcmp(kind, "interrupt") == 0) {
         flushPlayback = true;
-      } else if (strstr(text, "\"end\"")) {
+      } else if (strcmp(kind, "end") == 0) {
         endConversation();
-      } else if (strstr(text, "\"done\"")) {
+      } else if (strcmp(kind, "done") == 0) {
         if (backend::verbose) Serial.println("backend: reply done");
       }
       break;
@@ -125,7 +128,9 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
 }  // namespace
 
 namespace backend {
-void begin() {
+void begin(ToolHandler onTool, HelloHandler onHello) {
+  toolHandler = onTool;
+  helloHandler = onHello;
   playBuffer = xStreamBufferCreate(kPlayBufferBytes, 1);
   micBuffer = xStreamBufferCreate(kMicBufferBytes, 1);
   xTaskCreate(micTask, "mic", 4096, nullptr, 5, nullptr);
@@ -175,12 +180,11 @@ void sendText(const char* text) {
     return;
   }
   if (!conversing) toggleConversation();
-  String json = "{\"t\":\"text\",\"text\":\"";
-  for (const char* p = text; *p; p++) {
-    if (*p == '"' || *p == '\\') json += '\\';
-    if (static_cast<unsigned char>(*p) >= 0x20) json += *p;
-  }
-  json += "\"}";
+  JsonDocument msg;
+  msg["t"] = "text";
+  msg["text"] = text;
+  String json;
+  serializeJson(msg, json);
   ws.sendTXT(json);
   if (verbose) Serial.printf("backend: sent \"%s\"\n", text);
 }
@@ -189,7 +193,7 @@ void sendText(const char* text) {
 #else  // no secrets.h: link disabled
 
 namespace backend {
-void begin() { Serial.println("backend: off (copy src/secrets.example.h to src/secrets.h)"); }
+void begin(ToolHandler, HelloHandler) { Serial.println("backend: off (copy src/secrets.example.h to src/secrets.h)"); }
 void loop() {}
 void toggleConversation() { Serial.println("backend: off (no secrets.h)"); }
 bool inConversation() { return false; }

@@ -42,7 +42,7 @@ Tasks
 - [ ] Wake word on-device (ESP-SR)
 - [ ] WebSocket audio streaming Main ↔ backend — code written 2026-10-25 (`firmware/main/src/backend.*`, protocol in `backend/README.md`): 24 kHz PCM both ways, conversation started/ended by touch pad 1 or serial key `c` (no wake word yet), half duplex (mic muted while EVE talks). Builds for eve_c5 and eve_s3. On the C5 2026-10-25: WiFi 5 GHz up, backend link connects, echo round-trips work (serial `c`); playback not yet confirmed by ear
 - [ ] Backend: OpenAI Realtime bridge, persona prompt, config-driven model name — code written 2026-10-25 (`backend/eve_backend`: provider interface with OpenAI Realtime and an `echo` bench provider, persona in `persona.txt`, model from `EVE_REALTIME_MODEL`). Echo path tested on the PC with a fake robot client and with the C5 over WiFi 2026-10-25; OpenAI path (gpt-realtime-mini) works with the C5 2026-10-25: typed serial messages get spoken replies, and the reply text is printed as "EVE: ..."; spoken conversation not yet confirmed by ear
-- [ ] Emotion control: model → backend → Main (function call or structured event) drives the eyes
+- [ ] Emotion control: model → backend → Main (function call or structured event) drives the eyes — OpenAI function calling done 2026-10-25: tools `set_expression` (the robot reports its expression names on connect), `move_head`, `read_sensors` (protocol and tools in `backend/README.md`). Tested on the C5 from serial text: the model read the ToF distance, turned the head left and back, and chose `happy` for good news. Expressions not visible yet (display still dark); head direction signs not checked on the real head; code-drawn eye emotions (beyond the image set) not done
 - [ ] Mouth/"talking" animation synced to playback
 - [ ] Idle behaviors: blink, look around, fall asleep after inactivity
 
@@ -60,7 +60,7 @@ Hardware: PCA9685, 2× SG90/MG90S metal, 3× TTP223, VL53L0X, MPU6050, WS2812B r
 Tasks
 - [x] I2C bus bring-up with all addresses verified (INA219 at 0x41) — 2026-10-22 on the C5 with `eve_c5_sensors` (serial key `i` rescans): 0x29 VL53L0X, 0x40 PCA9685 (+ all-call 0x70), 0x41 INA219 (A0 soldered), 0x68 MPU6050 (WHO_AM_I 0x74: clone or MPU-6500 family; readings plausible). INA219 not yet in the battery path
 - [ ] Servo control via PCA9685: yaw/pitch with smoothing, limits, OE kill pin — `firmware/main/src/servos.*`: 50 Hz, CH0 yaw, CH1 pitch, +-60 deg clamp, OE kill pin; both servos moved correctly on the C5 bench 2026-10-22 (user confirmed). Smoothing not done yet
-- [ ] Head gestures tied to emotions (nod, tilt, look around)
+- [ ] Head gestures tied to emotions (nod, tilt, look around) — the model can already turn the head with `move_head` (Phase 1 tools, 2026-10-25); gestures and smoothing not done
 - [ ] Touch events (pet, tap) → reactions — pads 1 (GPIO 24) and 2 (GPIO 23) report press/release on the C5 bench 2026-10-22; pad 3 needs a new pin (GPIO15 is PSRAM CS); reactions not done
 - [ ] ToF proximity → "someone is near" behavior
 - [ ] IMU: shake, pick-up, fall detection (thresholds tuned, gated during servo/speaker activity)
