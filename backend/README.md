@@ -25,6 +25,7 @@ Robot → backend
 |---|---|
 | `{"t":"start"}` | Open a provider session (one conversation) |
 | binary | Microphone audio, only while a conversation is open |
+| `{"t":"text","text":"..."}` | Typed message (serial `>text`); the reply comes back as audio |
 | `{"t":"end"}` | Close the provider session |
 
 Backend → robot

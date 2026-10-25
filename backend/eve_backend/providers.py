@@ -25,6 +25,7 @@ Event = tuple[str, bytes | None]
 class Provider(Protocol):
     async def start(self) -> None: ...
     async def send_audio(self, pcm: bytes) -> None: ...
+    async def send_text(self, text: str) -> None: ...
     def events(self) -> AsyncIterator[Event]: ...
     async def close(self) -> None: ...
 
@@ -66,6 +67,13 @@ class OpenAIRealtime:
     async def send_audio(self, pcm: bytes) -> None:
         await self._send({"type": "input_audio_buffer.append", "audio": base64.b64encode(pcm).decode()})
 
+    async def send_text(self, text: str) -> None:
+        await self._send({
+            "type": "conversation.item.create",
+            "item": {"type": "message", "role": "user", "content": [{"type": "input_text", "text": text}]},
+        })
+        await self._send({"type": "response.create"})
+
     async def events(self) -> AsyncIterator[Event]:
         async for message in self._ws:
             event = json.loads(message)
@@ -102,6 +110,9 @@ class Echo:
             await self._queue.put(("audio", bytes(self._buffer)))
             await self._queue.put(("done", None))
             self._buffer.clear()
+
+    async def send_text(self, text: str) -> None:
+        log.info("echo: ignoring text %r", text)
 
     async def events(self) -> AsyncIterator[Event]:
         while True:

@@ -49,7 +49,8 @@ async def handle_robot(robot: ServerConnection, settings: Settings, instructions
                 if conversation is not None:
                     await conversation.provider.send_audio(message)
                 continue
-            kind = json.loads(message).get("t")
+            event = json.loads(message)
+            kind = event.get("t")
             if kind == "start" and conversation is None:
                 try:
                     provider = make_provider(settings, instructions)
@@ -60,6 +61,9 @@ async def handle_robot(robot: ServerConnection, settings: Settings, instructions
                     continue
                 conversation = Conversation(robot, provider)
                 log.info("conversation started (%s)", settings.provider)
+            elif kind == "text" and conversation is not None:
+                log.info("robot text: %s", event.get("text", ""))
+                await conversation.provider.send_text(event.get("text", ""))
             elif kind == "end" and conversation is not None:
                 await conversation.close()
                 conversation = None

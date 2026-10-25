@@ -136,6 +136,22 @@ void toggleConversation() {
 }
 
 bool inConversation() { return conversing; }
+
+void sendText(const char* text) {
+  if (!connected) {
+    Serial.println("backend: not connected");
+    return;
+  }
+  if (!conversing) toggleConversation();
+  String json = "{\"t\":\"text\",\"text\":\"";
+  for (const char* p = text; *p; p++) {
+    if (*p == '"' || *p == '\\') json += '\\';
+    if (static_cast<unsigned char>(*p) >= 0x20) json += *p;
+  }
+  json += "\"}";
+  ws.sendTXT(json);
+  Serial.printf("backend: sent \"%s\"\n", text);
+}
 }  // namespace backend
 
 #else  // no secrets.h: link disabled
@@ -145,6 +161,7 @@ void begin() { Serial.println("backend: off (copy src/secrets.example.h to src/s
 void loop() {}
 void toggleConversation() { Serial.println("backend: off (no secrets.h)"); }
 bool inConversation() { return false; }
+void sendText(const char*) { Serial.println("backend: off (no secrets.h)"); }
 }  // namespace backend
 
 #endif
