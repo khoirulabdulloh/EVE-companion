@@ -4,6 +4,7 @@
 #pragma once
 
 namespace backend {
+extern bool verbose;  // link status lines (WiFi, connect, reply done); EVE: lines and errors always print
 void begin();
 void loop();                // call every loop iteration
 void toggleConversation();  // start or end a conversation (touch pad 1 or serial key c)

@@ -1,7 +1,8 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
-// s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s), c = start/end a conversation (also touch pad 1),
+// s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
+// v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -23,7 +24,7 @@ Eyes eyes;
 uint32_t nextBlinkMs = 0;
 uint32_t nextLookMs = 0;
 uint32_t nextReportMs = 0;
-bool sensorReport = true;
+bool sensorReport = false;  // I2C sensor readings every second, toggled with s
 bool frameReport = false;  // "last frame / free heap" every 5 s, toggled with f
 uint32_t nextSensorMs = 0;
 bool touch1Was = false;
@@ -153,6 +154,17 @@ void displaySoftSpiTest() {
 // (Arduino IDE; set the line ending to Newline) or one character per key press (pio device monitor).
 String serialLine;
 
+void printHelp() {
+  const auto onOff = [](bool on) { return on ? "on" : "off"; };
+  Serial.println("Commands (letter + Enter); any longer line is a message to EVE:");
+  Serial.println("  c  start/end a conversation (also touch pad 1)");
+  Serial.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
+  Serial.printf("  f  frame time, free heap, expression timing (%s)\n", onOff(frameReport));
+  Serial.printf("  v  link status: WiFi, connect, reply done (%s)\n", onOff(backend::verbose));
+  Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
+  Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
+}
+
 void runCommand(char key) {
   // The conversation tasks own the mic and speaker; a second reader breaks the I2S RX channel.
   if (backend::inConversation() && strchr("tlr", key)) {
@@ -167,6 +179,8 @@ void runCommand(char key) {
     case 'p': displayPinTest(); break;
     case 's': sensorReport = !sensorReport; return;
     case 'f': frameReport = !frameReport; return;
+    case 'v': backend::verbose = !backend::verbose; return;
+    case 'h': printHelp(); return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -201,7 +215,7 @@ void setup() {
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | serial commands (letter + Enter): c = conversation, longer text = message to EVE, d = display test, b = display test (software SPI), p = display pin test, k = SPI activity, s = sensors on/off, f = frame/heap on/off, t = tone, l = mic level, r = record and play back\n",
+  Serial.printf("Audio: %s | type h + Enter for commands\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
@@ -232,7 +246,7 @@ void loop() {
       expressions.drawFrame(eyes.tft(), demoExpression, f);
       delay(150);
     }
-    Serial.printf("expression %d: %d frames in %u ms\n", demoExpression, frames, millis() - t0);
+    if (frameReport) Serial.printf("expression %d: %d frames in %u ms\n", demoExpression, frames, millis() - t0);
     demoExpression = (demoExpression + 1) % expressions.count();
     eyes.invalidate();
     nextExpressionMs = millis() + 4000;

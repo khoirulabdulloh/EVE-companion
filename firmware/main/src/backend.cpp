@@ -2,6 +2,8 @@
 
 #include <Arduino.h>
 
+bool backend::verbose = false;
+
 #if __has_include("secrets.h")
 #include <WebSocketsClient.h>
 #include <WiFi.h>
@@ -90,10 +92,10 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
     case WStype_CONNECTED:
       connected = true;
-      Serial.println("backend: connected");
+      if (backend::verbose) Serial.println("backend: connected");
       break;
     case WStype_DISCONNECTED:
-      if (connected) Serial.println("backend: disconnected");
+      if (connected && backend::verbose) Serial.println("backend: disconnected");
       connected = false;
       if (conversing) endConversation();
       break;
@@ -112,7 +114,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       } else if (strstr(text, "\"end\"")) {
         endConversation();
       } else if (strstr(text, "\"done\"")) {
-        Serial.println("backend: reply done");
+        if (backend::verbose) Serial.println("backend: reply done");
       }
       break;
     }
@@ -134,15 +136,16 @@ void begin() {
   ws.begin(BACKEND_HOST, BACKEND_PORT, "/");
   ws.onEvent(onEvent);
   ws.setReconnectInterval(2000);
-  Serial.printf("backend: WiFi \"%s\", backend ws://%s:%d\n", WIFI_SSID, BACKEND_HOST, BACKEND_PORT);
+  if (verbose) Serial.printf("backend: WiFi \"%s\", backend ws://%s:%d\n", WIFI_SSID, BACKEND_HOST, BACKEND_PORT);
 }
 
 void loop() {
   static bool wifiReported = false;
   if (WiFi.status() == WL_CONNECTED && !wifiReported) {
-    Serial.printf("backend: WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
+    if (verbose) Serial.printf("backend: WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
     wifiReported = true;
   }
+  if (WiFi.status() != WL_CONNECTED) return;  // connecting before WiFi is up only logs errors
   ws.loop();
   uint8_t chunk[kChunkSamples * sizeof(int16_t)];
   size_t bytes;
@@ -179,7 +182,7 @@ void sendText(const char* text) {
   }
   json += "\"}";
   ws.sendTXT(json);
-  Serial.printf("backend: sent \"%s\"\n", text);
+  if (verbose) Serial.printf("backend: sent \"%s\"\n", text);
 }
 }  // namespace backend
 
