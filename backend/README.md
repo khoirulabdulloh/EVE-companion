@@ -34,5 +34,6 @@ Backend → robot
 |---|---|
 | binary | Reply audio to play |
 | `{"t":"interrupt"}` | The user started talking: drop reply audio still queued |
+| `{"t":"say","text":"..."}` | What EVE is saying, as text (printed on the serial monitor) |
 | `{"t":"done"}` | The reply is complete |
 | `{"t":"end"}` | The provider session failed; the robot should end the conversation |

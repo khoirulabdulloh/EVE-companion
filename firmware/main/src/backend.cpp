@@ -59,6 +59,28 @@ void endConversation() {
   Serial.println("backend: conversation ended");
 }
 
+// Prints the "text" field of {"t":"say","text":"..."} as "EVE: ...". Minimal JSON unescaping:
+// \" \\ \/ and \n; other escapes (such as é) are printed as they are.
+void printSay(const char* json) {
+  const char* p = strstr(json, "\"text\":\"");
+  if (!p) return;
+  String line = "EVE: ";
+  for (p += 8; *p && *p != '"'; p++) {
+    if (*p == '\\' && p[1]) {
+      p++;
+      if (*p == 'n') {
+        line += ' ';
+      } else {
+        if (*p != '"' && *p != '\\' && *p != '/') line += '\\';
+        line += *p;
+      }
+    } else {
+      line += *p;
+    }
+  }
+  Serial.println(line);
+}
+
 void onEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
     case WStype_CONNECTED:
@@ -78,7 +100,9 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       break;
     case WStype_TEXT: {
       const char* text = reinterpret_cast<const char*>(payload);
-      if (strstr(text, "\"interrupt\"")) {
+      if (strstr(text, "\"say\"")) {
+        printSay(text);
+      } else if (strstr(text, "\"interrupt\"")) {
         flushPlayback = true;
       } else if (strstr(text, "\"end\"")) {
         endConversation();

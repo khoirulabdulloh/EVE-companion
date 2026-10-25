@@ -5,6 +5,7 @@ A provider yields events as (kind, payload) tuples:
   ("audio", bytes)     a chunk of reply audio
   ("interrupt", None)  the user started talking: drop any reply audio still queued
   ("done", None)       the reply is complete
+  ("text", str)        what EVE said, as text (OpenAI transcript of the reply audio)
 """
 import asyncio
 import base64
@@ -19,7 +20,7 @@ from .config import Settings
 log = logging.getLogger(__name__)
 
 SAMPLE_RATE = 24000
-Event = tuple[str, bytes | None]
+Event = tuple[str, bytes | str | None]
 
 
 class Provider(Protocol):
@@ -80,6 +81,8 @@ class OpenAIRealtime:
             kind = event.get("type")
             if kind == "response.output_audio.delta":
                 yield "audio", base64.b64decode(event["delta"])
+            elif kind == "response.output_audio_transcript.done":
+                yield "text", event.get("transcript", "")
             elif kind == "input_audio_buffer.speech_started":
                 yield "interrupt", None
             elif kind == "response.done":

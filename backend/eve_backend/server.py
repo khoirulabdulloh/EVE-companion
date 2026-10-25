@@ -29,6 +29,9 @@ class Conversation:
                     # The robot's WebSocket library rejects large messages: send 100 ms per frame.
                     for i in range(0, len(payload), AUDIO_FRAME_BYTES):
                         await self._robot.send(payload[i:i + AUDIO_FRAME_BYTES])
+                elif kind == "text":
+                    log.info("EVE: %s", payload)
+                    await self._robot.send(json.dumps({"t": "say", "text": payload}))
                 else:
                     await self._robot.send(json.dumps({"t": kind}))
         except Exception:
