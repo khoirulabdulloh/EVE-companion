@@ -7,9 +7,11 @@ from importlib import resources
 from websockets.asyncio.server import ServerConnection, serve
 
 from .config import Settings
-from .providers import Provider, make_provider
+from .providers import SAMPLE_RATE, Provider, make_provider
 
 log = logging.getLogger(__name__)
+
+AUDIO_FRAME_BYTES = SAMPLE_RATE * 2 // 10  # 100 ms
 
 
 class Conversation:
@@ -24,7 +26,9 @@ class Conversation:
         try:
             async for kind, payload in self.provider.events():
                 if kind == "audio":
-                    await self._robot.send(payload)
+                    # The robot's WebSocket library rejects large messages: send 100 ms per frame.
+                    for i in range(0, len(payload), AUDIO_FRAME_BYTES):
+                        await self._robot.send(payload[i:i + AUDIO_FRAME_BYTES])
                 else:
                     await self._robot.send(json.dumps({"t": kind}))
         except Exception:
