@@ -3,6 +3,7 @@
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
+// u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -11,9 +12,11 @@
 #include "audio.h"
 #include "backend.h"
 #include "eyes.h"
+#include "leds.h"
 #include "pins.h"
 #include "sensors.h"
 #include "servos.h"
+#include "vision_link.h"
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
 #include "expressions.h"
 Expressions expressions;
@@ -168,6 +171,9 @@ void printHelp() {
   Serial.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
   Serial.printf("  f  frame time, free heap, expression timing (%s)\n", onOff(frameReport));
   Serial.printf("  v  link status: WiFi, connect, reply done (%s)\n", onOff(backend::verbose));
+  Serial.printf("  u  Vision link status; face/lost/heartbeat events (%s)\n", onOff(vision::verbose));
+  Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
+  Serial.println("  w  LED ring test (red, green, blue, white, chase)");
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
 }
@@ -188,6 +194,11 @@ void runCommand(char key) {
     case 'f': frameReport = !frameReport; return;
     case 'v': backend::verbose = !backend::verbose; return;
     case 'h': printHelp(); return;
+    case 'u':
+      vision::verbose = !vision::verbose;
+      vision::printStatus();
+      return;
+    case 'w': leds::test(); break;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -206,7 +217,9 @@ void handleSerial() {
     serialLine.trim();
     if (serialLine.startsWith(">")) serialLine.remove(0, 1);
     serialLine.trim();
-    if (serialLine.length() == 1) {
+    if (serialLine.startsWith("{")) {
+      vision::send(serialLine.c_str());
+    } else if (serialLine.length() == 1) {
       runCommand(serialLine[0]);
     } else if (serialLine.length() > 1) {
       backend::sendText(serialLine.c_str());
@@ -285,12 +298,15 @@ void setup() {
   if (!servos::begin()) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
   pinMode(PIN_TOUCH_2, INPUT);
+  leds::fill(0, 0, 0);  // rings can power up lit
+  vision::begin();
   backend::begin(runTool, describeRobot);
 }
 
 void loop() {
   if (Serial.available()) handleSerial();
   backend::loop();
+  vision::loop();
   const bool touch1 = digitalRead(PIN_TOUCH_1) == HIGH;
   if (touch1 && !touch1Was) backend::toggleConversation();
   touch1Was = touch1;
