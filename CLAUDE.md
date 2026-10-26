@@ -83,7 +83,7 @@ Vision firmware (`firmware/vision`, env `eve_vision`, ESP-IDF): run `firmware\vi
 
 Upload/monitor: `pio run -e <env> -t upload`, `pio device monitor` (not yet run: needs a board).
 
-Backend: `cd backend; python -m pip install -r requirements.txt; python -m eve_backend` (reads `backend/.env`; `EVE_PROVIDER=echo` tests the audio path without an API key). Robot protocol and setup: [backend/README.md](backend/README.md). The Main board needs `firmware/main/src/secrets.h` (copy `secrets.example.h`) for WiFi and the backend address; without it the link stays off.
+Backend: `cd backend; python -m pip install -r requirements.txt; python -m eve_backend` (reads `backend/.env`; `EVE_PROVIDER=echo` tests the audio path without an API key). Robot protocol and setup: [backend/README.md](backend/README.md). The Main board stores WiFi (Personal or Enterprise PEAP) and the backend address in flash, set from its setup page (`EVE-Setup` network, serial key `n`, see backend/README.md); `firmware/main/src/secrets.h` (copy `secrets.example.h`) only gives first defaults.
 
 ## Definition of done (any task)
 

@@ -4,14 +4,13 @@
 
 bool backend::verbose = false;
 
-#if __has_include("secrets.h")
 #include <ArduinoJson.h>
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <freertos/stream_buffer.h>
 
 #include "audio.h"
-#include "secrets.h"
+#include "netcfg.h"
 
 namespace {
 constexpr size_t kChunkSamples = 480;        // 20 ms
@@ -135,16 +134,23 @@ void begin(ToolHandler onTool, HelloHandler onHello) {
   micBuffer = xStreamBufferCreate(kMicBufferBytes, 1);
   xTaskCreate(micTask, "mic", 4096, nullptr, 5, nullptr);
   xTaskCreate(playTask, "play", 4096, nullptr, 5, nullptr);
-  WiFi.mode(WIFI_STA);
-  WiFi.setSleep(false);  // power save adds latency to every packet
-  WiFi.begin(WIFI_SSID, WIFI_PASS);
-  ws.begin(BACKEND_HOST, BACKEND_PORT, "/");
+  netcfg::begin();
+  if (!netcfg::configured()) {
+    Serial.println("backend: no WiFi settings yet");
+    netcfg::startSetup();
+    return;
+  }
+  const netcfg::Settings& net = netcfg::settings();
+  netcfg::connectWifi();
+  ws.begin(net.host.c_str(), net.port, "/");
   ws.onEvent(onEvent);
   ws.setReconnectInterval(2000);
-  if (verbose) Serial.printf("backend: WiFi \"%s\", backend ws://%s:%d\n", WIFI_SSID, BACKEND_HOST, BACKEND_PORT);
+  if (verbose) Serial.printf("backend: WiFi \"%s\", backend ws://%s:%u\n", net.ssid.c_str(), net.host.c_str(), net.port);
 }
 
 void loop() {
+  netcfg::loop();
+  if (netcfg::inSetup()) return;
   static bool wifiReported = false;
   if (WiFi.status() == WL_CONNECTED && !wifiReported) {
     if (verbose) Serial.printf("backend: WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
@@ -189,15 +195,3 @@ void sendText(const char* text) {
   if (verbose) Serial.printf("backend: sent \"%s\"\n", text);
 }
 }  // namespace backend
-
-#else  // no secrets.h: link disabled
-
-namespace backend {
-void begin(ToolHandler, HelloHandler) { Serial.println("backend: off (copy src/secrets.example.h to src/secrets.h)"); }
-void loop() {}
-void toggleConversation() { Serial.println("backend: off (no secrets.h)"); }
-bool inConversation() { return false; }
-void sendText(const char*) { Serial.println("backend: off (no secrets.h)"); }
-}  // namespace backend
-
-#endif

@@ -1,6 +1,6 @@
 // WiFi + WebSocket link to the Python backend: streams mic audio up and plays reply audio.
-// Protocol: backend/README.md. Credentials come from secrets.h (copy secrets.example.h); without it
-// the link stays off and the rest of the firmware runs as before.
+// Protocol: backend/README.md. WiFi and backend address come from netcfg (setup page, or secrets.h
+// defaults); without them the setup page opens and the rest of the firmware runs as before.
 #pragma once
 
 #include <ArduinoJson.h>

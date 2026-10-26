@@ -4,6 +4,7 @@
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
+// n = WiFi setup page (also touch pad 2 held for 5 s),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -13,6 +14,7 @@
 #include "backend.h"
 #include "eyes.h"
 #include "leds.h"
+#include "netcfg.h"
 #include "pins.h"
 #include "sensors.h"
 #include "servos.h"
@@ -38,6 +40,8 @@ bool sensorReport = false;  // I2C sensor readings every second, toggled with s
 bool frameReport = false;  // "last frame / free heap" every 5 s, toggled with f
 uint32_t nextSensorMs = 0;
 bool touch1Was = false;
+uint32_t touch2SinceMs = 0;  // 0 = pad 2 not held
+constexpr uint32_t kSetupHoldMs = 5000;
 
 // The tests block the eyes while they run; that is fine for a bench check.
 void playTone() {
@@ -174,6 +178,7 @@ void printHelp() {
   Serial.printf("  u  Vision link status; face/lost/heartbeat events (%s)\n", onOff(vision::verbose));
   Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
   Serial.println("  w  LED ring test (red, green, blue, white, chase)");
+  Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
 }
@@ -199,6 +204,7 @@ void runCommand(char key) {
       vision::printStatus();
       return;
     case 'w': leds::test(); break;
+    case 'n': netcfg::startSetup(); return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -311,6 +317,12 @@ void loop() {
   if (touch1 && !touch1Was) backend::toggleConversation();
   touch1Was = touch1;
   const uint32_t now = millis();
+  if (digitalRead(PIN_TOUCH_2) == HIGH) {
+    if (touch2SinceMs == 0) touch2SinceMs = now;
+    if (now - touch2SinceMs > kSetupHoldMs && !netcfg::inSetup()) netcfg::startSetup();
+  } else {
+    touch2SinceMs = 0;
+  }
   if (sensorReport && now >= nextSensorMs) {
     sensors::print();
     nextSensorMs = now + 1000;
