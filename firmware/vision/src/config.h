@@ -17,6 +17,9 @@
 #define CAM_PIN_VSYNC 6
 #define CAM_PIN_HREF 7
 #define CAM_PIN_PCLK 13
+// The camera is mounted upside down on the user's board (image was upside down, 2026-10-26).
+// Face detection expects upright faces.
+#define CAM_ROTATE_180 1
 
 // Link to the Main board (UART1). Cross-wired: Vision TX -> Main RX (GPIO 40),
 // Vision RX <- Main TX (GPIO 41).

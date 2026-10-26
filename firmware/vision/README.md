@@ -15,7 +15,7 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
 
-Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `eve`, password `change-me`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
+Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `admin`, password `admin`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
 
 ## Ports on the Freenove board
 
@@ -69,4 +69,4 @@ Names: 1 to 31 characters, letters, digits, space, `-` or `_`; `unknown` is rese
 
 - `FACE_MATCH_THRESHOLD` (0.55): cosine similarity needed to accept a match. Raise it if strangers get named, lower it if enrolled people show as unknown. Record test results in `docs/` (PLAN.md Phase 3 acceptance).
 - If detection never fires on real hardware, the RGB565 byte order may be the cause: try `DL_IMAGE_PIX_TYPE_RGB565LE` in `faces.cpp`.
-- If the image is upside down, set `set_vflip` on the sensor in `camera.cpp`.
+- The image is turned 180 degrees in the sensor (`CAM_ROTATE_180` in `config.h`), because the camera on the user's board is mounted upside down. Set it to 0 for a board where the image is upright without it.

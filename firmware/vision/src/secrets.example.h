@@ -8,6 +8,7 @@
 #define AP_SSID "EVE-Vision"
 #define AP_PASS "eve-setup"  // at least 8 characters
 
-// Dashboard login (HTTP basic auth). Change before using on a shared network.
-#define DASH_USER "eve"
-#define DASH_PASS "change-me"
+// Dashboard login (HTTP basic auth). admin/admin is easy to guess: change it in secrets.h before
+// using the dashboard on a shared network.
+#define DASH_USER "admin"
+#define DASH_PASS "admin"

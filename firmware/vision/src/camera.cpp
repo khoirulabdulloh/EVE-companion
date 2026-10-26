@@ -43,5 +43,11 @@ bool camera_init() {
   }
   sensor_t *s = esp_camera_sensor_get();
   ESP_LOGI(TAG, "sensor PID 0x%02x, 320x240 RGB565", s ? s->id.PID : 0);
+  if (s && CAM_ROTATE_180) {
+    // Flip + mirror = 180 degree turn. Done in the sensor, so detection and the preview both get
+    // an upright image at no CPU cost.
+    s->set_vflip(s, 1);
+    s->set_hmirror(s, 1);
+  }
   return true;
 }
