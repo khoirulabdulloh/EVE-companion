@@ -80,7 +80,7 @@ Tasks
 - [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL) — code written in `firmware/vision` (esp-dl, local dashboard, WiFi/USB preview); runs on the user's board (COM15, OV3660, about 11 fps). 2026-10-26: image turned 180 degrees in the sensor (`CAM_ROTATE_180`, camera mounted upside down), after which detection works; dashboard reachable over WiFi (login admin/admin)
 - [ ] UART protocol Vision → Main (event schema, heartbeat) — schema in `firmware/vision/README.md`, Vision side written; Main side (`vision_link`) logs events and forwards serial `{...}` commands. Verified on hardware 2026-10-26: heartbeat, ping/pong, list, forget, enroll ack, face/lost events reach Main; Main does not yet act on them
 - [ ] Face enrollment flow (name via voice, stored in flash) — dashboard and UART `enroll` command written; voice flow not yet
-- [ ] Face recognition with confidence threshold and "unknown person" handling — written (threshold 0.55, untuned)
+- [ ] Face recognition with confidence threshold and "unknown person" handling — written (threshold 0.55, untuned). 2026-10-26 with the image upright: the user re-enrolled from the dashboard and is recognized at 0.79-0.91 similarity, events reach Main; false-accept/false-reject not yet measured
 - [ ] Head follows face (x/y → servo targets)
 - [ ] Backend memory: SQLite `people`, `facts`, `conversation_summaries`
 - [ ] Greeting by name and recall of past topics
