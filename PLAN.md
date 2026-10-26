@@ -64,7 +64,7 @@ Tasks
 - [ ] Touch events (pet, tap) → reactions — pads 1 (GPIO 24) and 2 (GPIO 23) report press/release on the C5 bench 2026-10-22; pad 3 needs a new pin (GPIO15 is PSRAM CS); reactions not done
 - [ ] ToF proximity → "someone is near" behavior
 - [ ] IMU: shake, pick-up, fall detection (thresholds tuned, gated during servo/speaker activity)
-- [ ] LED rings: state indication (listening, thinking, speaking)
+- [ ] LED rings: state indication (listening, thinking, speaking) — ring test (serial `w`: red, green, blue, white, chase over 24 pixels on GPIO 27) lit correctly on the C5 2026-10-26 (user confirmed); state indication not done
 - [ ] Servo rail brownout test (separate supply, 1000 µF)
 
 Acceptance
@@ -77,8 +77,8 @@ Acceptance
 Hardware: Freenove ESP32-S3-WROOM CAM (N16R8).
 
 Tasks
-- [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL) — code written in `firmware/vision` (esp-dl, local dashboard, WiFi/USB preview); builds, not run on hardware
-- [ ] UART protocol Vision → Main (event schema, heartbeat) — schema in `firmware/vision/README.md`, Vision side written; Main side not yet
+- [ ] Vision firmware: camera capture, face detection (ESP-WHO/ESP-DL) — code written in `firmware/vision` (esp-dl, local dashboard, WiFi/USB preview); runs on the user's board (COM15, OV3660, about 11 fps). 2026-10-26: image turned 180 degrees in the sensor (`CAM_ROTATE_180`, camera mounted upside down), after which detection works; dashboard reachable over WiFi (login admin/admin)
+- [ ] UART protocol Vision → Main (event schema, heartbeat) — schema in `firmware/vision/README.md`, Vision side written; Main side (`vision_link`) logs events and forwards serial `{...}` commands. Verified on hardware 2026-10-26: heartbeat, ping/pong, list, forget, enroll ack, face/lost events reach Main; Main does not yet act on them
 - [ ] Face enrollment flow (name via voice, stored in flash) — dashboard and UART `enroll` command written; voice flow not yet
 - [ ] Face recognition with confidence threshold and "unknown person" handling — written (threshold 0.55, untuned)
 - [ ] Head follows face (x/y → servo targets)
