@@ -19,6 +19,8 @@ RST  ───────────  D8
 BL   ───────────  D9   (backlight, driven high)
 ```
 
+Env `uno_no_rst_bl` wires the display like the C5 Main board, where neither RST nor BL is driven: unplug RST from D8 and connect it to VCC through a 10 kΩ resistor (the driver then sends only a software reset), and move BL from D9 to VCC. Flash it with `pio run -e uno_no_rst_bl -t upload --upload-port COM16`.
+
 A bare ST7789 board without a regulator and level shifter (often labelled SCL/SDA instead of CLK/DIN) is 3.3 V only: power it from the Uno's 3.3V pin and put a divider on each signal line (DIN, CLK, CS, DC, RST), for example 1 kΩ from the Uno pin to the LCD pin and 2 kΩ from the LCD pin to GND. Connecting 5 V signals straight to such a board can damage it.
 
 ## Build, flash, test

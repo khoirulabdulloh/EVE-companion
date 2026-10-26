@@ -10,18 +10,28 @@
 // Hardware SPI: MOSI (DIN) = D11, SCK (CLK) = D13.
 constexpr int kPinCs = 10;
 constexpr int kPinDc = 7;
+// Build env uno_no_rst_bl wires the display like the C5 Main board: RST pulled up (software reset only)
+// and BL tied to VCC, so the Uno drives neither.
+#ifdef NO_RST_BL
+constexpr int kPinRst = -1;
+constexpr int kPinBl = -1;
+#else
 constexpr int kPinRst = 8;
 constexpr int kPinBl = 9;
+#endif
 
 Adafruit_ST7789 tft(kPinCs, kPinDc, kPinRst);
 
 void initDisplay() {
-  pinMode(kPinBl, OUTPUT);
-  digitalWrite(kPinBl, HIGH);  // backlight on
+  if (kPinBl >= 0) {
+    pinMode(kPinBl, OUTPUT);
+    digitalWrite(kPinBl, HIGH);  // backlight on
+  }
   tft.init(240, 320);
   tft.setSPISpeed(8000000);    // Uno maximum (16 MHz / 2)
   tft.setRotation(1);          // landscape, as on the robot
-  Serial.println(F("lcd: init done (240x320, rotation 1)"));
+  Serial.println(kPinRst < 0 ? F("lcd: init done (240x320, rotation 1, no RST/BL control)")
+                             : F("lcd: init done (240x320, rotation 1)"));
 }
 
 void colorTest() {
