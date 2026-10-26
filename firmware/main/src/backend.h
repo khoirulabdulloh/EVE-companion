@@ -16,5 +16,6 @@ void begin(ToolHandler onTool, HelloHandler onHello);
 void loop();                // call every loop iteration
 void toggleConversation();  // start or end a conversation (touch pad 1 or serial key c)
 bool inConversation();
+bool isConnected();               // WebSocket link to the backend is up
 void sendText(const char* text);  // typed message to EVE; starts a conversation if needed
 }  // namespace backend

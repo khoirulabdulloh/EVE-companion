@@ -19,6 +19,9 @@ constexpr size_t kMicBufferBytes = 9600;     // 200 ms
 // Half duplex: no mic while EVE talks, nor shortly after. 300 ms let the speaker's tail through and
 // EVE answered herself (C5 bench 2026-10-25).
 constexpr uint32_t kMicMuteAfterPlayMs = 800;
+// A conversation where EVE has said nothing for this long ends by itself, so a forgotten one does not keep
+// streaming the mic to the provider.
+constexpr uint32_t kIdleEndMs = 60000;
 
 WebSocketsClient ws;
 StreamBufferHandle_t playBuffer;
@@ -27,6 +30,7 @@ volatile bool connected = false;
 volatile bool conversing = false;
 volatile bool flushPlayback = false;
 volatile uint32_t lastPlayMs = 0;
+uint32_t conversationStartMs = 0;
 backend::ToolHandler toolHandler = nullptr;
 backend::HelloHandler helloHandler = nullptr;
 
@@ -158,6 +162,11 @@ void loop() {
   }
   if (WiFi.status() != WL_CONNECTED) return;  // connecting before WiFi is up only logs errors
   ws.loop();
+  if (conversing && millis() - max(conversationStartMs, static_cast<uint32_t>(lastPlayMs)) > kIdleEndMs) {
+    Serial.println("backend: no reply for 60 s");
+    ws.sendTXT("{\"t\":\"end\"}");
+    endConversation();
+  }
   uint8_t chunk[kChunkSamples * sizeof(int16_t)];
   size_t bytes;
   while (connected && (bytes = xStreamBufferReceive(micBuffer, chunk, sizeof(chunk), 0)) > 0) {
@@ -172,6 +181,7 @@ void toggleConversation() {
   } else if (connected) {
     ws.sendTXT("{\"t\":\"start\"}");
     conversing = true;
+    conversationStartMs = millis();
     Serial.println("backend: conversation started, talk now");
   } else {
     Serial.println("backend: not connected");
@@ -179,6 +189,8 @@ void toggleConversation() {
 }
 
 bool inConversation() { return conversing; }
+
+bool isConnected() { return connected; }
 
 void sendText(const char* text) {
   if (!connected) {

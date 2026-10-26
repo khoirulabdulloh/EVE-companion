@@ -1,6 +1,7 @@
 #include "vision_link.h"
 
 #include <Arduino.h>
+#include <ArduinoJson.h>
 
 #include "pins.h"
 
@@ -14,6 +15,8 @@ String line;
 uint32_t lastHeartbeatMs = 0;
 bool online = false;
 uint32_t linesIn = 0;
+Face latest;
+bool faceNew = false;
 
 void handleLine() {
   linesIn++;
@@ -23,7 +26,19 @@ void handleLine() {
     if (!online) Serial.println("vision: online");
     online = true;
   }
-  const bool event = heartbeat || line.indexOf("\"t\":\"face\"") >= 0 || line.indexOf("\"t\":\"lost\"") >= 0;
+  const bool faceEvent = line.indexOf("\"t\":\"face\"") >= 0;
+  if (faceEvent) {
+    JsonDocument doc;
+    if (!deserializeJson(doc, line)) {
+      latest.id = doc["id"] | "unknown";
+      latest.conf = doc["conf"] | 0.0f;
+      latest.x = doc["x"] | 0.5f;
+      latest.y = doc["y"] | 0.5f;
+      latest.ms = millis();
+      faceNew = true;
+    }
+  }
+  const bool event = heartbeat || faceEvent || line.indexOf("\"t\":\"lost\"") >= 0;
   if (!event || verbose) Serial.printf("vision: %s\n", line.c_str());
 }
 }  // namespace
@@ -57,5 +72,12 @@ void printStatus() {
   Serial.printf("vision: %s, %u lines received, last heartbeat %u ms ago, events %s\n",
                 online ? "online" : "offline", linesIn,
                 lastHeartbeatMs ? millis() - lastHeartbeatMs : 0, verbose ? "on" : "off");
+}
+const Face& face() { return latest; }
+
+bool faceIsNew() {
+  const bool was = faceNew;
+  faceNew = false;
+  return was;
 }
 }  // namespace vision

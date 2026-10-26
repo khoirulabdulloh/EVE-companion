@@ -4,7 +4,8 @@
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
-// n = WiFi setup page (also touch pad 2 held for 5 s),
+// n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
+// e = greet known faces by name on/off,
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -42,6 +43,17 @@ uint32_t nextSensorMs = 0;
 bool touch1Was = false;
 uint32_t touch2SinceMs = 0;  // 0 = pad 2 not held
 constexpr uint32_t kSetupHoldMs = 5000;
+
+// Faces from the Vision board. Following assumes the camera turns with the head: each face event
+// nudges the head toward the face. Off until the direction signs are checked on the real head.
+bool followFace = false;  // toggled with g
+constexpr float kFollowYawDeg = 30;    // per full image width (about half the camera's view, so steps undershoot)
+constexpr float kFollowPitchDeg = 22;  // per full image height
+constexpr float kFollowDeadband = 0.08f;
+bool greetFaces = true;  // toggled with e
+String greetedId;
+uint32_t greetedMs = 0;
+constexpr uint32_t kGreetAgainMs = 10 * 60 * 1000;
 
 // The tests block the eyes while they run; that is fine for a bench check.
 void playTone() {
@@ -179,6 +191,8 @@ void printHelp() {
   Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
   Serial.println("  w  LED ring test (red, green, blue, white, chase)");
   Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
+  Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
+  Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
 }
@@ -205,6 +219,14 @@ void runCommand(char key) {
       return;
     case 'w': leds::test(); break;
     case 'n': netcfg::startSetup(); return;
+    case 'g':
+      followFace = !followFace;
+      Serial.printf("follow face: %s\n", followFace ? "on" : "off");
+      return;
+    case 'e':
+      greetFaces = !greetFaces;
+      Serial.printf("greet faces: %s\n", greetFaces ? "on" : "off");
+      return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
@@ -296,6 +318,33 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
   }
 }
 
+// Called for every face event from Vision (about every 200 ms while a face is in view).
+void onFace(const vision::Face& face) {
+  if (followFace) {
+    // x = 0 is the image's left edge, taken to be the robot's left; negative yaw turns the head left.
+    // Not yet checked on the real head: if the head turns away from the face, flip the sign here.
+    const float dx = face.x - 0.5f;
+    const float dy = face.y - 0.5f;
+    if (fabsf(dx) > kFollowDeadband || fabsf(dy) > kFollowDeadband) {
+      servos::enable(true);
+      if (fabsf(dx) > kFollowDeadband) {
+        servos::setAngle(kServoYaw, constrain(servos::angle(kServoYaw) + dx * kFollowYawDeg, -kYawLimitDeg, kYawLimitDeg));
+      }
+      if (fabsf(dy) > kFollowDeadband) {  // y = 0 is the top of the image; positive pitch looks up
+        servos::setAngle(kServoPitch, constrain(servos::angle(kServoPitch) - dy * kFollowPitchDeg, -kPitchLimitDeg, kPitchLimitDeg));
+      }
+    }
+  }
+  if (greetFaces && face.id != "unknown" && backend::isConnected() && !backend::inConversation() &&
+      (face.id != greetedId || millis() - greetedMs > kGreetAgainMs)) {
+    greetedId = face.id;
+    greetedMs = millis();
+    Serial.printf("vision: %s in view, greeting\n", face.id.c_str());
+    const String note = "(" + face.id + " has just come into view in front of you. Greet them briefly by name.)";
+    backend::sendText(note.c_str());
+  }
+}
+
 void describeRobot(JsonObject hello) {
   JsonArray names = hello["expressions"].to<JsonArray>();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
@@ -329,6 +378,7 @@ void loop() {
   if (Serial.available()) handleSerial();
   backend::loop();
   vision::loop();
+  if (vision::faceIsNew()) onFace(vision::face());
   const bool touch1 = digitalRead(PIN_TOUCH_1) == HIGH;
   if (touch1 && !touch1Was) backend::toggleConversation();
   touch1Was = touch1;

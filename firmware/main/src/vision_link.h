@@ -1,12 +1,24 @@
 // UART link to the Vision board (protocol: firmware/vision/README.md). Phase 3 bench step: prints
-// what Vision sends and forwards JSON commands typed on the serial monitor. No behavior yet.
+// what Vision sends, forwards JSON commands typed on the serial monitor, and keeps the latest face.
 #pragma once
 
+#include <Arduino.h>
+
 namespace vision {
+struct Face {
+  String id;       // name, or "unknown"
+  float conf = 0;  // similarity, 0..1
+  float x = 0.5f;  // face centre in the image, 0..1 from the top-left
+  float y = 0.5f;
+  uint32_t ms = 0; // millis() of the last face event; 0 = none yet
+};
+
 extern bool verbose;  // print face/lost/heartbeat events (replies, errors and online/offline always print)
 
 void begin();
 void loop();                   // call every loop iteration
 void send(const char* json);   // one command line, e.g. {"cmd":"ping"}
 void printStatus();
+const Face& face();  // latest face event
+bool faceIsNew();    // true once per face event received since the last call
 }  // namespace vision
