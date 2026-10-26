@@ -276,7 +276,7 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
       result["current_ma"] = lroundf(r.currentMa);
     }
     result["touch_pad_1"] = digitalRead(PIN_TOUCH_1) == HIGH;
-    result["touch_pad_2"] = digitalRead(PIN_TOUCH_2) == HIGH;
+    if (PIN_TOUCH_2 >= 0) result["touch_pad_2"] = digitalRead(PIN_TOUCH_2) == HIGH;
     result["head_yaw_deg"] = servos::angle(kServoYaw);
     result["head_pitch_deg"] = servos::angle(kServoPitch);
   } else if (strcmp(name, "move_head") == 0) {
@@ -369,7 +369,7 @@ void setup() {
 #endif
   if (!servos::begin()) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
-  pinMode(PIN_TOUCH_2, INPUT);
+  if (PIN_TOUCH_2 >= 0) pinMode(PIN_TOUCH_2, INPUT);
   leds::fill(0, 0, 0);  // rings can power up lit
   vision::begin();
   backend::begin(runTool, describeRobot);
@@ -384,7 +384,7 @@ void loop() {
   if (touch1 && !touch1Was) backend::toggleConversation();
   touch1Was = touch1;
   const uint32_t now = millis();
-  if (digitalRead(PIN_TOUCH_2) == HIGH) {
+  if (PIN_TOUCH_2 >= 0 && digitalRead(PIN_TOUCH_2) == HIGH) {
     if (touch2SinceMs == 0) touch2SinceMs = now;
     if (now - touch2SinceMs > kSetupHoldMs && !netcfg::inSetup()) netcfg::startSetup();
   } else {

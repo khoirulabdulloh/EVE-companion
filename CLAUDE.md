@@ -37,7 +37,7 @@ Create directories only when there is content for them.
 
 ## Hardware facts to respect
 
-- **ESP32-C5 Main pins:** GPIO 16–22 are flash/PSRAM (not on the header), 13/14 USB, 11/12 UART0 console. Strapping pins 2, 3, 7, 25, 26, 27, 28: GPIO28 is BOOT and must stay high (it also drives display RST, which keeps its 10k pull-up); use the others only for ESP outputs or pulled-up lines. GPIO27 also drives the onboard RGB LED. One I2S peripheral only. No spare GPIO in the current map. VBAT is a 1S charger input: leave it open.
+- **ESP32-C5 Main pins:** GPIO 16–22 are flash/PSRAM (not on the header), 13/14 USB, 11/12 UART0 console. Strapping pins 2, 3, 7, 25, 26, 27, 28: GPIO28 is BOOT and must stay high; use the others only for ESP outputs or pulled-up lines. GPIO27 also drives the onboard RGB LED. One I2S peripheral only. No spare GPIO in the current map. VBAT is a 1S charger input: leave it open.
 - **ESP32-S3 N16R8 pins (Vision, and the old Main variant):** avoid GPIO 26–37 (flash/octal PSRAM). Avoid GPIO 19/20 (USB). Avoid strapping pins 0, 3, 45, 46 where possible. Do not use ADC2 while WiFi is active; use ADC1 (GPIO 1–10).
 - **I2C bus (Main):** VL53L0X `0x29`, PCA9685 `0x40`, INA219 `0x41` (A0 jumper soldered), MPU6050 `0x68`, PCA9685 all-call `0x70`. Do not introduce conflicting addresses.
 - **Logic levels:** 3.3 V on all ESP32 signals. WS2812B runs on 5 V; use a level shifter or a 330 Ω series resistor with a short data line.

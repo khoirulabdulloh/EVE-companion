@@ -32,8 +32,7 @@ bool Eyes::begin() {
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, HIGH);
   }
-  // Hardware reset, then release the line to its pull-up: on the C5 it is the BOOT pin, and a
-  // driven-high pin would be shorted by the BOOT button.
+  // Hardware reset, then release the line to its pull-up.
   if (PIN_TFT_RST >= 0) {
     pinMode(PIN_TFT_RST, OUTPUT);
     digitalWrite(PIN_TFT_RST, LOW);

@@ -17,7 +17,7 @@ The laptop firewall must allow inbound TCP on `EVE_BACKEND_PORT` (8765) from the
 
 ## WiFi setup page (Main board)
 
-The Main board keeps its WiFi and backend settings in flash. To change them, send `n` on the serial monitor or hold touch pad 2 for 5 s. The page also opens by itself when nothing is configured, or when WiFi is not up 30 s after boot. The robot then opens its own network `EVE-Setup` (password `eve-setup`, or `SETUP_AP_PASS` in `secrets.h`). Join it from a phone or laptop and open `http://192.168.4.1/` (most phones show the page by themselves). Fill in the WiFi name, password and backend PC address, then press Save; the robot restarts and joins that network.
+The Main board keeps its WiFi and backend settings in flash. To change them, send `n` on the serial monitor or hold touch pad 2 for 5 s (the C5 Main board has no pad 2 since 2026-10-26). The page also opens by itself when nothing is configured, or when WiFi is not up 30 s after boot. The robot then opens its own network `EVE-Setup` (password `eve-setup`, or `SETUP_AP_PASS` in `secrets.h`). Join it from a phone or laptop and open `http://192.168.4.1/` (most phones show the page by themselves). Fill in the WiFi name, password and backend PC address, then press Save; the robot restarts and joins that network.
 
 - Home WiFi (WPA2/WPA3-Personal): leave Username empty.
 - Office or campus WiFi (WPA2-Enterprise, PEAP): fill in Username and Password; Identity is optional (some networks want an anonymous outer identity). The server certificate is not checked, so only use this on networks you trust.
