@@ -25,12 +25,21 @@ constexpr int kMinHeight = 6;
 constexpr uint32_t kSpiHz = 40000000;
 }  // namespace
 
-Eyes::Eyes() : tft_(&SPI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST) {}
+Eyes::Eyes() : tft_(&SPI, PIN_TFT_CS, PIN_TFT_DC, -1) {}
 
 bool Eyes::begin() {
   if (PIN_TFT_BL >= 0) {
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, HIGH);
+  }
+  // Hardware reset, then release the line to its pull-up: on the C5 it is the BOOT pin, and a
+  // driven-high pin would be shorted by the BOOT button.
+  if (PIN_TFT_RST >= 0) {
+    pinMode(PIN_TFT_RST, OUTPUT);
+    digitalWrite(PIN_TFT_RST, LOW);
+    delay(20);
+    pinMode(PIN_TFT_RST, INPUT_PULLUP);
+    delay(150);
   }
   SPI.begin(PIN_TFT_SCLK, -1, PIN_TFT_MOSI, PIN_TFT_CS);
   tft_.init(240, 320, SPI_MODE0);
