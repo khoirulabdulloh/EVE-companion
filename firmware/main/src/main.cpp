@@ -124,9 +124,10 @@ void displayTest() {
 // Wiring check: each display signal pin blinks slowly (1 s high, 1 s low, 4 times) so it can be
 // followed with a multimeter at the display module. Restarts afterwards to give the pins back to SPI.
 void displayPinTest() {
-  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC};
-  const char* names[] = {"SCLK", "MOSI/DIN", "CS", "DC"};
-  for (int i = 0; i < 4; i++) {
+  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_RST};
+  const char* names[] = {"SCLK", "MOSI/DIN", "CS", "DC", "RST"};
+  for (int i = 0; i < 5; i++) {
+    if (pins[i] < 0) continue;
     Serial.printf("pin test: %s (GPIO %d) blinking, measure at the display module\n", names[i], pins[i]);
     pinMode(pins[i], OUTPUT);
     for (int n = 0; n < 4; n++) {
