@@ -54,6 +54,21 @@ def robot_tools(expressions: list[str]) -> list[dict]:
                            "supply voltage and current, your two touch pads, and your current head angles.",
             "parameters": {"type": "object", "properties": {}},
         },
+        {
+            "type": "function",
+            "name": "set_lights",
+            "description": "Control your LED rings: turn them on or off, set a color, dim or brighten them. "
+                           "color: '#RRGGBB'. brightness: 0 to 100 percent. "
+                           "A value you leave out keeps its current setting.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "on": {"type": "boolean"},
+                    "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
+                    "brightness": {"type": "number", "minimum": 0, "maximum": 100},
+                },
+            },
+        },
     ]
     if expressions:
         tools.append({

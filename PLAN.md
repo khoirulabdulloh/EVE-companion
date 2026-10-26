@@ -64,7 +64,7 @@ Tasks
 - [ ] Touch events (pet, tap) → reactions — pads 1 (GPIO 24) and 2 (GPIO 23) report press/release on the C5 bench 2026-10-22; pad 3 needs a new pin (GPIO15 is PSRAM CS); reactions not done
 - [ ] ToF proximity → "someone is near" behavior
 - [ ] IMU: shake, pick-up, fall detection (thresholds tuned, gated during servo/speaker activity)
-- [ ] LED rings: state indication (listening, thinking, speaking) — ring test (serial `w`: red, green, blue, white, chase over 24 pixels on GPIO 27) lit correctly on the C5 2026-10-26 (user confirmed); state indication not done
+- [ ] LED rings: state indication (listening, thinking, speaking) — ring test (serial `w`: red, green, blue, white, chase over 24 pixels on GPIO 27) lit correctly on the C5 2026-10-26 (user confirmed). The model can turn the rings on/off, set a color and dim them with the `set_lights` tool (code 2026-10-26, builds, not yet tried by voice); state indication not done
 - [ ] Servo rail brownout test (separate supply, 1000 µF)
 
 Acceptance

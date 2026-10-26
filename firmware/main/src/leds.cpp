@@ -7,6 +7,7 @@
 namespace leds {
 namespace {
 constexpr uint8_t kTestLevel = 40;  // of 255; keeps a 24-pixel white test near 0.4 A on the 5 V rail
+constexpr uint8_t kMaxLevel = 128;  // set() at 100 %: about 0.7 A for 24 white pixels
 rmt_data_t symbols[kCount * 24];
 uint8_t pixels[kCount][3];  // r, g, b
 bool ready = false;
@@ -47,6 +48,15 @@ void fill(uint8_t r, uint8_t g, uint8_t b) {
     p[2] = b;
   }
   show();
+}
+
+void set(bool on, uint8_t r, uint8_t g, uint8_t b, float brightnessPct) {
+  if (!on) {
+    fill(0, 0, 0);
+    return;
+  }
+  const float scale = constrain(brightnessPct, 0.0f, 100.0f) / 100.0f * kMaxLevel / 255.0f;
+  fill(lroundf(r * scale), lroundf(g * scale), lroundf(b * scale));
 }
 
 void test() {

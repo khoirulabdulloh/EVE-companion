@@ -265,6 +265,22 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["ok"] = true;
     result["yaw_deg"] = yaw;
     result["pitch_deg"] = pitch;
+  } else if (strcmp(name, "set_lights") == 0) {
+    // Arguments left out keep the current setting. Default when first turned on: warm white, 50 %.
+    static bool on = false;
+    static uint32_t color = 0xFFB060;
+    static float brightness = 50;
+    on = args["on"] | (args["color"].is<const char*>() || args["brightness"].is<float>() ? true : on);
+    const char* hex = args["color"] | "";
+    if (strlen(hex) == 7 && hex[0] == '#') color = strtoul(hex + 1, nullptr, 16);
+    brightness = constrain(args["brightness"] | brightness, 0.0f, 100.0f);
+    leds::set(on, color >> 16, (color >> 8) & 0xFF, color & 0xFF, brightness);
+    char current[8];
+    snprintf(current, sizeof(current), "#%06lX", static_cast<unsigned long>(color));
+    result["ok"] = true;
+    result["on"] = on;
+    result["color"] = current;
+    result["brightness"] = brightness;
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   } else if (strcmp(name, "set_expression") == 0) {
     const int index = expressions.find(args["name"] | "");
