@@ -32,12 +32,13 @@ bool Eyes::begin() {
     pinMode(PIN_TFT_BL, OUTPUT);
     digitalWrite(PIN_TFT_BL, HIGH);
   }
-  // Hardware reset, then release the line to its pull-up.
+  // Hardware reset, then hold RST high. A released line on the weak internal pull-up picks up
+  // crosstalk from the SPI wires and resets the panel (seen on the C5 breadboard, 2026-10-27).
   if (PIN_TFT_RST >= 0) {
     pinMode(PIN_TFT_RST, OUTPUT);
     digitalWrite(PIN_TFT_RST, LOW);
     delay(20);
-    pinMode(PIN_TFT_RST, INPUT_PULLUP);
+    digitalWrite(PIN_TFT_RST, HIGH);
     delay(150);
   }
   SPI.begin(PIN_TFT_SCLK, -1, PIN_TFT_MOSI, PIN_TFT_CS);

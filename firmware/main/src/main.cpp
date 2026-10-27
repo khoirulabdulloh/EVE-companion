@@ -1,6 +1,6 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
-// Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, t = tone, l = mic level, r = record 3 s and play back,
+// Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, x = slow hand-driven display test, z = display SPI speed sweep, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
@@ -176,6 +176,173 @@ void displaySoftSpiTest() {
   ESP.restart();
 }
 
+// Slow bit-bang check: drives the display pins by hand at about 50 kHz with no display library.
+// After DISPON the screen shows random RAM content (noise), then squares sent three different ways
+// (see below), which separates the wiring, the SPI peripheral and the display library. Restarts afterwards.
+void slowSpiByte(uint8_t b) {
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(PIN_TFT_MOSI, (b >> i) & 1);
+    delayMicroseconds(10);
+    digitalWrite(PIN_TFT_SCLK, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(PIN_TFT_SCLK, LOW);
+  }
+}
+
+void slowSpiCommand(uint8_t cmd, const uint8_t* data = nullptr, int len = 0) {
+  digitalWrite(PIN_TFT_CS, LOW);
+  digitalWrite(PIN_TFT_DC, LOW);
+  slowSpiByte(cmd);
+  digitalWrite(PIN_TFT_DC, HIGH);
+  for (int i = 0; i < len; i++) slowSpiByte(data[i]);
+  digitalWrite(PIN_TFT_CS, HIGH);
+}
+
+void displaySlowTest() {
+  SPI.end();
+  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC};
+  for (int pin : pins) pinMode(pin, OUTPUT);
+  digitalWrite(PIN_TFT_SCLK, LOW);
+  digitalWrite(PIN_TFT_CS, HIGH);
+  if (PIN_TFT_RST >= 0) {
+    Serial.println("slow spi: hardware reset");
+    pinMode(PIN_TFT_RST, OUTPUT);
+    digitalWrite(PIN_TFT_RST, LOW);
+    delay(50);
+    digitalWrite(PIN_TFT_RST, HIGH);
+    delay(150);
+  }
+  Serial.println("slow spi: SWRESET, SLPOUT, COLMOD, DISPON");
+  slowSpiCommand(0x01);  // SWRESET
+  delay(150);
+  slowSpiCommand(0x11);  // SLPOUT
+  delay(500);
+  const uint8_t colmod = 0x55;
+  slowSpiCommand(0x3A, &colmod, 1);
+  const uint8_t madctl = 0x00;
+  slowSpiCommand(0x36, &madctl, 1);
+  slowSpiCommand(0x29);  // DISPON
+  Serial.println("slow spi: display on, the screen should show noise now");
+  delay(3000);
+  // 60x60 squares, one per way of sending. Top row left to right: 1 hand-driven slow, 2 SPI peripheral
+  // raw, 3 Adafruit driver. Second row: 4 hand-driven fast, 5 and 6 SPI peripheral with other settings.
+  Serial.println("slow spi: square 1, hand-driven (about 2 s)");
+  const uint8_t caset[] = {0, 0, 0, 59};
+  const uint8_t raset[] = {0, 0, 0, 59};
+  slowSpiCommand(0x2A, caset, 4);
+  slowSpiCommand(0x2B, raset, 4);
+  digitalWrite(PIN_TFT_CS, LOW);
+  digitalWrite(PIN_TFT_DC, LOW);
+  slowSpiByte(0x2C);  // RAMWR
+  digitalWrite(PIN_TFT_DC, HIGH);
+  for (int i = 0; i < 60 * 60; i++) {
+    slowSpiByte(0xF8);  // red in RGB565, high byte first
+    slowSpiByte(0x00);
+  }
+  digitalWrite(PIN_TFT_CS, HIGH);
+
+  // Hand-driven at full speed (no delays): tells a speed limit on the wires from an SPI setup problem.
+  Serial.println("slow spi: square 4 (second row, left), hand-driven at full speed");
+  const auto fastByte = [](uint8_t b) {
+    for (int i = 7; i >= 0; i--) {
+      digitalWrite(PIN_TFT_MOSI, (b >> i) & 1);
+      digitalWrite(PIN_TFT_SCLK, HIGH);
+      digitalWrite(PIN_TFT_SCLK, LOW);
+    }
+  };
+  const auto fastCommand = [&](uint8_t cmd, const uint8_t* data, int len) {
+    digitalWrite(PIN_TFT_CS, LOW);
+    digitalWrite(PIN_TFT_DC, LOW);
+    fastByte(cmd);
+    digitalWrite(PIN_TFT_DC, HIGH);
+    for (int i = 0; i < len; i++) fastByte(data[i]);
+  };
+  const uint8_t caset4[] = {0, 0, 0, 59};
+  const uint8_t raset2[] = {0, 80, 0, 139};
+  fastCommand(0x2A, caset4, 4);
+  digitalWrite(PIN_TFT_CS, HIGH);
+  fastCommand(0x2B, raset2, 4);
+  digitalWrite(PIN_TFT_CS, HIGH);
+  fastCommand(0x2C, nullptr, 0);
+  for (int i = 0; i < 60 * 60; i++) {
+    fastByte(0xFF);  // yellow
+    fastByte(0xE0);
+  }
+  digitalWrite(PIN_TFT_CS, HIGH);
+
+  // SPI peripheral with raw transfers, three settings: square 2 (top row) mode 0 at 1 MHz,
+  // square 5 (second row, middle) mode 3 at 1 MHz, square 6 (second row, right) mode 0 at 100 kHz.
+  SPI.begin(PIN_TFT_SCLK, -1, PIN_TFT_MOSI, -1);
+  const auto rawCommand = [](uint8_t cmd, const uint8_t* data, int len) {
+    digitalWrite(PIN_TFT_CS, LOW);
+    digitalWrite(PIN_TFT_DC, LOW);
+    SPI.transfer(cmd);
+    digitalWrite(PIN_TFT_DC, HIGH);
+    for (int i = 0; i < len; i++) SPI.transfer(data[i]);
+  };
+  const auto rawSquare = [&](uint32_t hz, uint8_t mode, uint8_t x, uint8_t y, uint16_t color) {
+    SPI.beginTransaction(SPISettings(hz, MSBFIRST, mode));
+    const uint8_t cas[] = {0, x, 0, (uint8_t)(x + 59)};
+    const uint8_t ras[] = {0, y, 0, (uint8_t)(y + 59)};
+    rawCommand(0x2A, cas, 4);
+    digitalWrite(PIN_TFT_CS, HIGH);
+    rawCommand(0x2B, ras, 4);
+    digitalWrite(PIN_TFT_CS, HIGH);
+    rawCommand(0x2C, nullptr, 0);
+    for (int i = 0; i < 60 * 60; i++) {
+      SPI.transfer(color >> 8);
+      SPI.transfer(color & 0xFF);
+    }
+    digitalWrite(PIN_TFT_CS, HIGH);
+    SPI.endTransaction();
+  };
+  Serial.println("slow spi: square 2, SPI peripheral mode 0 at 1 MHz");
+  rawSquare(1000000, SPI_MODE0, 80, 0, ST77XX_GREEN);
+  Serial.println("slow spi: square 5, SPI peripheral mode 3 at 1 MHz");
+  rawSquare(1000000, SPI_MODE3, 80, 80, ST77XX_MAGENTA);
+  Serial.println("slow spi: square 6, SPI peripheral mode 0 at 100 kHz");
+  rawSquare(100000, SPI_MODE0, 160, 80, ST77XX_WHITE);
+
+  Serial.println("slow spi: square 3, Adafruit driver at 1 MHz");
+  Adafruit_ST7789& tft = eyes.tft();
+  tft.setSPISpeed(1000000);
+  tft.fillRect(160, 0, 60, 60, ST77XX_BLUE);  // MADCTL is 0 here, so these are panel coordinates
+
+  Serial.println("slow spi: done, holding 20 s, then restarting");
+  delay(20000);
+  ESP.restart();
+}
+
+// SPI speed sweep: re-initializes the display at each speed over the hardware SPI peripheral and draws
+// one square per speed, left to right 0.25, 1, 4, 10, 20, 40 MHz (red, green, blue, yellow, magenta,
+// white; the panel shows them inverted). Top row: normal pin drive; bottom row: weakest pin drive,
+// which softens edges on long wires. Squares that appear mark speeds that work. Holds 30 s, restarts.
+void displaySpeedSweep() {
+  Adafruit_ST7789& tft = eyes.tft();
+  const uint32_t speeds[] = {250000, 1000000, 4000000, 10000000, 20000000, 40000000};
+  const uint16_t colors[] = {ST77XX_RED,    ST77XX_GREEN,   ST77XX_BLUE,
+                             ST77XX_YELLOW, ST77XX_MAGENTA, ST77XX_WHITE};
+  const gpio_drive_cap_t drives[] = {GPIO_DRIVE_CAP_DEFAULT, GPIO_DRIVE_CAP_0};
+  for (int row = 0; row < 2; row++) {
+    gpio_set_drive_capability((gpio_num_t)PIN_TFT_SCLK, drives[row]);
+    gpio_set_drive_capability((gpio_num_t)PIN_TFT_MOSI, drives[row]);
+    for (int i = 0; i < 6; i++) {
+      Serial.printf("speed sweep: %s drive, %u kHz\n", row ? "weak" : "normal", speeds[i] / 1000);
+      tft.setSPISpeed(speeds[i]);
+      tft.sendCommand(ST77XX_SLPOUT);
+      delay(10);
+      const uint8_t colmod = 0x55;
+      tft.sendCommand(ST77XX_COLMOD, &colmod, 1);
+      tft.sendCommand(ST77XX_DISPON);
+      tft.setRotation(0);  // portrait 240x320, origin top left as in the `x` test
+      tft.fillRect(5 + i * 38, 10 + row * 50, 35, 35, colors[i]);
+    }
+  }
+  Serial.println("speed sweep: done, holding 30 s, then restarting");
+  delay(30000);
+  ESP.restart();
+}
+
 // Serial input is line based: a single letter + Enter runs a bench test, any longer line is a
 // message to EVE (a leading > is optional). The serial monitor sends either the whole line at once
 // (Arduino IDE; set the line ending to Newline) or one character per key press (pio device monitor).
@@ -196,6 +363,7 @@ void printHelp() {
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
+  Serial.println("  x slow hand-driven display test (no library), z display SPI speed sweep");
 }
 
 void runCommand(char key) {
@@ -231,6 +399,8 @@ void runCommand(char key) {
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
     case 'r': recordAndPlay(); break;
+    case 'x': displaySlowTest(); break;
+    case 'z': displaySpeedSweep(); break;
     default: Serial.printf("unknown command '%c'\n", key); return;
   }
   eyes.invalidate();
