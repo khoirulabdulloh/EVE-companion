@@ -1,6 +1,6 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
 // images from the `expr` flash partition are played one after another when present.
-// Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, x = slow hand-driven display test, z = display SPI speed sweep, t = tone, l = mic level, r = record 3 s and play back,
+// Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, x = slow hand-driven display test, y = display speed ladder, q = CLK or DIN check, z = display SPI speed sweep, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
@@ -313,6 +313,129 @@ void displaySlowTest() {
   ESP.restart();
 }
 
+// Speed ladder: like `x`, but every square's window and RAMWR are sent slowly by hand and only the pixel
+// data runs at the speed under test, so a corrupted square cannot break the squares after it. INVON is
+// sent, so colors are true. Top row: hand-driven pixel data with 10, 2, 1 and 0 us half-periods (red).
+// Second row: SPI peripheral mode 0 at 100 kHz, 1, 4 and 10 MHz (green). Holds 20 s, restarts.
+void bbByte(uint8_t b, int us) {
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(PIN_TFT_MOSI, (b >> i) & 1);
+    if (us) delayMicroseconds(us);
+    digitalWrite(PIN_TFT_SCLK, HIGH);
+    if (us) delayMicroseconds(us);
+    digitalWrite(PIN_TFT_SCLK, LOW);
+  }
+}
+
+void ladderWindow(int x, int y) {
+  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC};
+  for (int pin : pins) pinMode(pin, OUTPUT);
+  digitalWrite(PIN_TFT_SCLK, LOW);
+  const uint8_t cas[] = {0, (uint8_t)x, 0, (uint8_t)(x + 49)};
+  const uint8_t ras[] = {0, (uint8_t)y, 0, (uint8_t)(y + 49)};
+  slowSpiCommand(0x2A, cas, 4);
+  slowSpiCommand(0x2B, ras, 4);
+  digitalWrite(PIN_TFT_CS, LOW);  // stays low through the pixel data
+  digitalWrite(PIN_TFT_DC, LOW);
+  slowSpiByte(0x2C);  // RAMWR
+  digitalWrite(PIN_TFT_DC, HIGH);
+}
+
+void displaySpeedLadderInit() {
+  SPI.end();
+  const int pins[] = {PIN_TFT_SCLK, PIN_TFT_MOSI, PIN_TFT_CS, PIN_TFT_DC};
+  for (int pin : pins) pinMode(pin, OUTPUT);
+  digitalWrite(PIN_TFT_SCLK, LOW);
+  digitalWrite(PIN_TFT_CS, HIGH);
+  if (PIN_TFT_RST >= 0) {
+    pinMode(PIN_TFT_RST, OUTPUT);
+    digitalWrite(PIN_TFT_RST, LOW);
+    delay(50);
+    digitalWrite(PIN_TFT_RST, HIGH);
+    delay(150);
+  }
+  Serial.println("ladder: slow init (SWRESET, SLPOUT, COLMOD, MADCTL, INVON, DISPON)");
+  slowSpiCommand(0x01);
+  delay(150);
+  slowSpiCommand(0x11);
+  delay(500);
+  const uint8_t colmod = 0x55;
+  slowSpiCommand(0x3A, &colmod, 1);
+  const uint8_t madctl = 0x00;
+  slowSpiCommand(0x36, &madctl, 1);
+  slowSpiCommand(0x21);  // INVON
+  slowSpiCommand(0x29);  // DISPON
+  delay(100);
+}
+
+void displaySpeedLadder() {
+  displaySpeedLadderInit();
+  const int delaysUs[] = {10, 2, 1, 0};
+  for (int i = 0; i < 4; i++) {
+    ladderWindow(i * 60, 0);
+    const uint32_t start = micros();
+    for (int n = 0; n < 50 * 50; n++) {
+      bbByte(0xF8, delaysUs[i]);  // red
+      bbByte(0x00, delaysUs[i]);
+    }
+    const uint32_t us = micros() - start;
+    digitalWrite(PIN_TFT_CS, HIGH);
+    Serial.printf("ladder: top %d, hand-driven %d us, about %u kHz\n", i + 1, delaysUs[i],
+                  (unsigned)(50UL * 50 * 16 * 1000 / (us ? us : 1)));
+  }
+
+  const uint32_t speeds[] = {100000, 1000000, 4000000, 10000000};
+  for (int i = 0; i < 4; i++) {
+    ladderWindow(i * 60, 80);
+    SPI.begin(PIN_TFT_SCLK, -1, PIN_TFT_MOSI, -1);
+    SPI.beginTransaction(SPISettings(speeds[i], MSBFIRST, SPI_MODE0));
+    for (int n = 0; n < 50 * 50; n++) {
+      SPI.transfer(0x07);  // green
+      SPI.transfer(0xE0);
+    }
+    SPI.endTransaction();
+    digitalWrite(PIN_TFT_CS, HIGH);
+    SPI.end();
+    Serial.printf("ladder: second row %d, SPI peripheral %u kHz\n", i + 1, (unsigned)(speeds[i] / 1000));
+  }
+  Serial.println("ladder: done, holding 20 s, then restarting");
+  delay(20000);
+  ESP.restart();
+}
+
+// CLK or DIN check: like `y`, but each top-row square stretches only one part of every bit by 10 us:
+// 1 = DIN settles before the clock rises, 2 = clock stays high, 3 = clock stays low before DIN changes,
+// 4 = all three (reference). The part that makes a square draw points at the slow wire: 1 alone means
+// DIN, 2 or 3 means CLK. Holds 20 s, restarts.
+void timedByte(uint8_t b, int setupUs, int highUs, int lowUs) {
+  for (int i = 7; i >= 0; i--) {
+    digitalWrite(PIN_TFT_MOSI, (b >> i) & 1);
+    if (setupUs) delayMicroseconds(setupUs);
+    digitalWrite(PIN_TFT_SCLK, HIGH);
+    if (highUs) delayMicroseconds(highUs);
+    digitalWrite(PIN_TFT_SCLK, LOW);
+    if (lowUs) delayMicroseconds(lowUs);
+  }
+}
+
+void displayClkDinTest() {
+  displaySpeedLadderInit();
+  const int timing[4][3] = {{10, 0, 0}, {0, 10, 0}, {0, 0, 10}, {10, 10, 10}};
+  for (int i = 0; i < 4; i++) {
+    ladderWindow(i * 60, 0);
+    for (int n = 0; n < 50 * 50; n++) {
+      timedByte(0xF8, timing[i][0], timing[i][1], timing[i][2]);  // red
+      timedByte(0x00, timing[i][0], timing[i][1], timing[i][2]);
+    }
+    digitalWrite(PIN_TFT_CS, HIGH);
+    Serial.printf("clk/din: square %d, setup %d us, high %d us, low %d us\n", i + 1, timing[i][0],
+                  timing[i][1], timing[i][2]);
+  }
+  Serial.println("clk/din: done, holding 20 s, then restarting");
+  delay(20000);
+  ESP.restart();
+}
+
 // SPI speed sweep: re-initializes the display at each speed over the hardware SPI peripheral and draws
 // one square per speed, left to right 0.25, 1, 4, 10, 20, 40 MHz (red, green, blue, yellow, magenta,
 // white; the panel shows them inverted). Top row: normal pin drive; bottom row: weakest pin drive,
@@ -363,7 +486,7 @@ void printHelp() {
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
-  Serial.println("  x slow hand-driven display test (no library), z display SPI speed sweep");
+  Serial.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
 }
 
 void runCommand(char key) {
@@ -401,6 +524,8 @@ void runCommand(char key) {
     case 'r': recordAndPlay(); break;
     case 'x': displaySlowTest(); break;
     case 'z': displaySpeedSweep(); break;
+    case 'y': displaySpeedLadder(); break;
+    case 'q': displayClkDinTest(); break;
     default: Serial.printf("unknown command '%c'\n", key); return;
   }
   eyes.invalidate();
