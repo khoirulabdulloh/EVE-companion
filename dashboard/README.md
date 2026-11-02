@@ -1,0 +1,52 @@
+# EVE dashboard
+
+One web page to monitor EVE, change its settings and flash firmware. It talks to the Main board over the USB cable with Web Serial, so it needs **Chrome or Edge** on a PC (not Firefox, not a phone).
+
+## Start it
+
+- **On this PC (recommended):** double-click `START_DASHBOARD.bat` in the repository root (needs Python 3). It opens http://localhost:8780/. The local server adds three things the plain page cannot do: build the firmware with PlatformIO, flash what was built on this PC, and fill in this PC's address and WiFi name.
+- **From GitHub Pages:** the same page, published by `.github/workflows/dashboard-pages.yml` together with a Main firmware build. Flashing then uses that GitHub build.
+
+Then press **Connect EVE Main** and pick the Main board's COM port (CH343 USB-UART). Close the Arduino or PlatformIO serial monitor first: only one program can own a COM port.
+
+## Pages
+
+| Page | What it does |
+|---|---|
+| Monitor | Uptime, free heap, WiFi, backend, Vision link, live sensors (distance, supply voltage and current, IMU, touch, head angle), what EVE says, and a message box to talk to EVE in writing. |
+| Control | Behaviour toggles (`s f v u g e`), conversation, LED/tone/mic tests, the display bench tests, and Vision commands (status, people, enroll, forget, preview, WiFi). |
+| WiFi & backend | Scan for networks, choose one, type the password once, **Save and connect**. EVE keeps up to 5 networks and joins the strongest one in range by itself; the network is also sent to the Vision board. Remove networks, re-send them to Vision, and see which backend EVE uses. |
+| Serial | Full serial monitor with send box and log download. Lines the dashboard sends and reads itself (`#...` and `@...`) are hidden unless ticked. |
+| Flash | Flash the Main board (ESP32-C5) or the Vision board (ESP32-S3) with esptool-js: built firmware, or your own `.bin` files with offsets. Optional full erase. |
+
+## Setting up once
+
+1. Start the backend on the PC (`python -m eve_backend` in `backend/`). It announces itself on the network with mDNS (`_eve._tcp`), and EVE finds it by itself, so there is no IP address to type, even after the PC or network changes.
+2. In the dashboard, WiFi page: scan, pick the network, password, Save and connect. Repeat once per place (home, office, phone hotspot).
+3. Where the network blocks mDNS (some office and campus WiFi), press **Use this PC** on the WiFi page (local server only) to save this PC's address as the fallback.
+
+The password is sent over the USB cable only. The dashboard does not store it, and the serial monitor shows it as `…`.
+
+## Serial protocol for the dashboard
+
+Lines starting with `#` (firmware/main/src/main.cpp, `runDashboardCommand`); each answer is one line `@tag {json}`:
+
+| Line | Answer |
+|---|---|
+| `#status` | `@status` uptime, heap, chip, firmware date, backend link and address, Vision online, toggles |
+| `#sensors` | `@sensors` same fields as the `read_sensors` tool |
+| `#net` | `@net` saved networks (no passwords), connection, fallback backend address |
+| `#scan` | `@scan` networks in range with signal, security and whether saved |
+| `#wifi add {"ssid":"..","pass":"..","user":"..","identity":".."}` | `@net {"saved":".."}`, then EVE restarts and joins |
+| `#wifi remove {"ssid":".."}` | `@net {"removed":true}` |
+| `#wifi sync` | sends every saved Personal network to Vision |
+| `#backend {"host":"..","port":8765}` | fallback backend address; empty host = mDNS only |
+
+## Files
+
+- `index.html`, `app.js`: the page (no build step, no framework).
+- `vendor/esptool-js-0.7.0.js`: [esptool-js](https://github.com/espressif/esptool-js) 0.7.0 bundle, Apache-2.0 (`vendor/esptool-js-LICENSE`). Kept in the repo so the page works offline.
+- `firmware/`: created by the GitHub workflow; the local server answers `firmware/manifest.json` from the PlatformIO build folders instead (`C:\pio\build\eve_c5`, `C:\pio\eve-vision\.pio\build\eve_vision`).
+- `../tools/dashboard_server.py`: the local server (Python standard library only).
+
+Not yet tested with the real boards: flashing the C5 and S3 from the browser, and the WiFi commands on hardware.

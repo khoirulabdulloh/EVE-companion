@@ -1,0 +1,71 @@
+# Publishes the web dashboard (dashboard/) to GitHub Pages, with the Main board firmware built by
+# PlatformIO so the Flash page can install it from the browser. Run it by hand (Actions tab) or on a
+# push to main that changes the dashboard or the Main firmware. Needs Settings > Pages > Source:
+# "GitHub Actions". The Vision firmware is not built here (ESP-IDF build of several minutes); flash it
+# from START_DASHBOARD.bat on a PC.
+name: Dashboard (GitHub Pages)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["dashboard/**", "firmware/main/**", ".github/workflows/dashboard-pages.yml"]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PlatformIO and the pioarduino platform (ESP32-C5 support)
+        run: |
+          pip install platformio
+          pio pkg install -g -p https://github.com/pioarduino/platform-espressif32/releases/download/55.03.31-2/platform-espressif32.zip
+      - name: Build the Main firmware (eve_c5)
+        working-directory: firmware/main
+        run: |
+          cp src/secrets.example.h src/secrets.h
+          sed -i 's/^#define WIFI_SSID .*/#define WIFI_SSID ""/; s/^#define WIFI_PASS .*/#define WIFI_PASS ""/; s/^#define BACKEND_HOST .*/#define BACKEND_HOST ""/' src/secrets.h
+          pio run -e eve_c5
+      - name: Assemble the site
+        run: |
+          mkdir -p site
+          cp -r dashboard/. site/
+          mkdir -p site/firmware/main
+          B=firmware/main/.pio/build/eve_c5
+          cp $B/bootloader.bin $B/partitions.bin $B/firmware.bin site/firmware/main/
+          cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin site/firmware/main/
+          python3 - <<'PY'
+          import json, os, datetime
+          d = "site/firmware/main"
+          files = [("bootloader.bin", 0x2000), ("partitions.bin", 0x8000), ("boot_app0.bin", 0xE000), ("firmware.bin", 0x10000)]
+          m = {"source": "GitHub build " + os.environ["GITHUB_SHA"][:7], "boards": [
+              {"id": "main", "env": "eve_c5", "built": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
+               "files": [{"name": n, "offset": o, "size": os.path.getsize(f"{d}/{n}"), "url": f"main/{n}"} for n, o in files]},
+              {"id": "vision", "env": "eve_vision", "error": "built on a PC only (START_DASHBOARD.bat)"}]}
+          json.dump(m, open("site/firmware/manifest.json", "w"), indent=1)
+          PY
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

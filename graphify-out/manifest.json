@@ -1,8 +1,8 @@
 {
   "CLAUDE.md": {
-    "mtime": 1792954598.1386585,
-    "seen": 1792954607.1019382,
-    "ast_hash": "9e3f99a02a3c371b4a8e5c02f475ba04",
+    "mtime": 1793657164.8144112,
+    "seen": 1793658711.8889217,
+    "ast_hash": "145fff9ed0bdbec4a62747e7e2b275fe",
     "semantic_hash": ""
   },
   "PARTLIST.md": {
@@ -12,21 +12,21 @@
     "semantic_hash": ""
   },
   "PLAN.md": {
-    "mtime": 1792958140.3786395,
-    "seen": 1792958143.7922614,
-    "ast_hash": "07a822cce4bddaffcc68f06a61d2b5b0",
+    "mtime": 1793019659.0,
+    "seen": 1793658711.8889275,
+    "ast_hash": "c3e780a1b32e19070981762e8a806b45",
     "semantic_hash": ""
   },
   "README.id.md": {
-    "mtime": 1792574048.0,
-    "seen": 1792954607.1019413,
-    "ast_hash": "cca746e21dc6246f08e23e817af524e6",
+    "mtime": 1793657165.8892384,
+    "seen": 1793658711.8889298,
+    "ast_hash": "f89539698594b2dfa56a609e17e790f9",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1792574048.0,
-    "seen": 1792954607.101942,
-    "ast_hash": "934214a6f7daf20aa38c52f101656266",
+    "mtime": 1793657165.37855,
+    "seen": 1793658711.888932,
+    "ast_hash": "1783d0ff260b5854106c42d2498b19cb",
     "semantic_hash": ""
   },
   "backend/eve_backend/__init__.py": {
@@ -54,9 +54,9 @@
     "semantic_hash": ""
   },
   "firmware/main/src/eyes.cpp": {
-    "mtime": 1792399706.0,
-    "seen": 1792427805.012998,
-    "ast_hash": "ec367166caeb230cf61796217351ca8f",
+    "mtime": 1793107331.0,
+    "seen": 1793658711.8887994,
+    "ast_hash": "a8946ce9d945e9f0f7737dfffec42878",
     "semantic_hash": ""
   },
   "firmware/main/src/eyes.h": {
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "firmware/main/src/main.cpp": {
-    "mtime": 1792957867.9245663,
-    "seen": 1792958143.792226,
-    "ast_hash": "750502e482b172b9b1cae3eebd3e6a44",
+    "mtime": 1793657138.4764595,
+    "seen": 1793658711.8888118,
+    "ast_hash": "0bb84b5e4790396e6a67ae12337877cf",
     "semantic_hash": ""
   },
   "firmware/main/src/pins.h": {
-    "mtime": 1792674092.0,
-    "seen": 1792954607.1019065,
-    "ast_hash": "fec36c72d45bb1195204d2d26fd4065d",
+    "mtime": 1793650574.822028,
+    "seen": 1793658711.8888192,
+    "ast_hash": "abd900f4d57fd9e991310ae1bccaf99e",
     "semantic_hash": ""
   },
   "firmware/vision/build.ps1": {
@@ -120,9 +120,9 @@
     "semantic_hash": ""
   },
   "firmware/vision/src/camera.cpp": {
-    "mtime": 1792400115.0,
-    "seen": 1792427805.013014,
-    "ast_hash": "0a49fb7bd98c7bba17e9d1a2d0c48c58",
+    "mtime": 1793007983.0,
+    "seen": 1793658711.8888645,
+    "ast_hash": "96f98fb5f15430df4e0c8ae08c14973a",
     "semantic_hash": ""
   },
   "firmware/vision/src/camera.h": {
@@ -132,9 +132,9 @@
     "semantic_hash": ""
   },
   "firmware/vision/src/config.h": {
-    "mtime": 1792400115.0,
-    "seen": 1792427805.0130177,
-    "ast_hash": "5ed0034d050a79610c44f069243b2870",
+    "mtime": 1793007983.0,
+    "seen": 1793658711.88887,
+    "ast_hash": "2c7cd7c120c057d49b68cb9276ed6e41",
     "semantic_hash": ""
   },
   "firmware/vision/src/faces.cpp": {
@@ -150,9 +150,9 @@
     "semantic_hash": ""
   },
   "firmware/vision/src/link.cpp": {
-    "mtime": 1792411395.0,
-    "seen": 1792427805.0130222,
-    "ast_hash": "be6cdfc9208a33f8d29fe78d02cab6fc",
+    "mtime": 1793657137.4370856,
+    "seen": 1793658711.88888,
+    "ast_hash": "32146c320ff7e0e1c03f467826bc844e",
     "semantic_hash": ""
   },
   "firmware/vision/src/link.h": {
@@ -162,15 +162,15 @@
     "semantic_hash": ""
   },
   "firmware/vision/src/main.cpp": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130255,
-    "ast_hash": "f7bfec3b32e40b9930957b95bdc947bc",
+    "mtime": 1793657137.962096,
+    "seen": 1793658711.8888853,
+    "ast_hash": "73c3e3dbc2f52bd834f48330a34c0098",
     "semantic_hash": ""
   },
   "firmware/vision/src/secrets.example.h": {
-    "mtime": 1792411534.0,
-    "seen": 1792427805.0130274,
-    "ast_hash": "62bc21bba61579a8a1996b9177e8d390",
+    "mtime": 1793007984.0,
+    "seen": 1793658711.8888876,
+    "ast_hash": "511d020fb41c20262cc9c5a96f55d7b2",
     "semantic_hash": ""
   },
   "firmware/vision/src/stream.cpp": {
@@ -240,9 +240,9 @@
     "semantic_hash": ""
   },
   "firmware/vision/README.md": {
-    "mtime": 1792411559.0,
-    "seen": 1792427805.0130565,
-    "ast_hash": "c226cf4f342dec5085c0dca2577c0a04",
+    "mtime": 1793657164.1197207,
+    "seen": 1793658711.8889558,
+    "ast_hash": "53614f89e00b100b1427553865fa4e3c",
     "semantic_hash": ""
   },
   "firmware/vision/components/usb_device_uvc/CMakeLists.txt": {
@@ -264,9 +264,9 @@
     "semantic_hash": ""
   },
   "firmware/vision/src/CMakeLists.txt": {
-    "mtime": 1792400088.0,
-    "seen": 1792427805.013064,
-    "ast_hash": "4e2d3b2bf2c6b9cbae256d3f263746b6",
+    "mtime": 1793657087.194366,
+    "seen": 1793658711.8889642,
+    "ast_hash": "aa847e5ec7e4a1c073a05152a9db2663",
     "semantic_hash": ""
   },
   "firmware/vision/src/dashboard.html": {
@@ -288,15 +288,15 @@
     "semantic_hash": ""
   },
   "hardware/pinout.md": {
-    "mtime": 1792674092.0,
-    "seen": 1792954607.1019561,
-    "ast_hash": "806fb32023088f0c229fe2a3633b9b86",
+    "mtime": 1793650575.3378594,
+    "seen": 1793658711.8889718,
+    "ast_hash": "56216e1cc4afbc40764c9cc10114d671",
     "semantic_hash": ""
   },
   "hardware/wiring.md": {
-    "mtime": 1792574883.0,
-    "seen": 1792954607.1019568,
-    "ast_hash": "ad9ae8248d99ff535de935daca2afbd8",
+    "mtime": 1793650350.9479396,
+    "seen": 1793658711.8889768,
+    "ast_hash": "fc4185d48b5da5682335f5c41d8248ba",
     "semantic_hash": ""
   },
   "tools/expression-converter.html": {
@@ -312,15 +312,15 @@
     "semantic_hash": ""
   },
   "backend/eve_backend/providers.py": {
-    "mtime": 1792957912.77783,
-    "seen": 1792958143.7922118,
-    "ast_hash": "0b07dd7aa6a708fb0052bfac0f664f39",
+    "mtime": 1793014144.0,
+    "seen": 1793658711.8887675,
+    "ast_hash": "66731851eaf829f490f996435f6a7d50",
     "semantic_hash": ""
   },
   "backend/eve_backend/server.py": {
-    "mtime": 1792957912.95893,
-    "seen": 1792958143.792214,
-    "ast_hash": "07c9acaaaa11b42f15bcbcf56db8551c",
+    "mtime": 1793657084.9886491,
+    "seen": 1793658711.8887703,
+    "ast_hash": "200d6079e47e02b20c94dbd918068073",
     "semantic_hash": ""
   },
   "firmware/main/bench/sensors_bench.cpp": {
@@ -342,21 +342,21 @@
     "semantic_hash": ""
   },
   "firmware/main/src/backend.cpp": {
-    "mtime": 1792957836.76747,
-    "seen": 1792958143.7922192,
-    "ast_hash": "7065bf22183df13098feea764869fb3c",
+    "mtime": 1793657136.9087732,
+    "seen": 1793658711.8887885,
+    "ast_hash": "40fcddaf42e0cfbc99d025241e51cd8b",
     "semantic_hash": ""
   },
   "firmware/main/src/backend.h": {
-    "mtime": 1792957836.8007317,
-    "seen": 1792958143.7922204,
-    "ast_hash": "ac1e35ab89a154824839eebbaac14570",
+    "mtime": 1793657085.522912,
+    "seen": 1793658711.8887913,
+    "ast_hash": "fc1db2b976dceb43836ade09cb285970",
     "semantic_hash": ""
   },
   "firmware/main/src/secrets.example.h": {
-    "mtime": 1792954143.968757,
-    "seen": 1792954607.1019075,
-    "ast_hash": "5279aaaa974349eaa41f0a75a8e7fa0a",
+    "mtime": 1792996595.0,
+    "seen": 1793658711.8888216,
+    "ast_hash": "67458b3e1bb1816ae7313111f086b3b2",
     "semantic_hash": ""
   },
   "firmware/main/src/sensors.cpp": {
@@ -384,9 +384,9 @@
     "semantic_hash": ""
   },
   "backend/README.md": {
-    "mtime": 1792957930.5521126,
-    "seen": 1792958143.7922657,
-    "ast_hash": "665aa2caa95b5d489fd47b18041378e6",
+    "mtime": 1793657176.9289453,
+    "seen": 1793658711.8889372,
+    "ast_hash": "b2cd2f94b46baa04c3662dcd74abed1a",
     "semantic_hash": ""
   },
   "backend/eve_backend/persona.txt": {
@@ -396,9 +396,9 @@
     "semantic_hash": ""
   },
   "backend/requirements.txt": {
-    "mtime": 1792954068.9854088,
-    "seen": 1792954607.1019459,
-    "ast_hash": "00145e047007137f9bb2a6e431ca3f1f",
+    "mtime": 1793657084.4476945,
+    "seen": 1793658711.8889422,
+    "ast_hash": "7e181ffb12262665e971f43a3f2c53e9",
     "semantic_hash": ""
   },
   "assets/expressions/11_blink_320x240.png": {
@@ -462,15 +462,15 @@
     "semantic_hash": ""
   },
   "hardware/wiring-main-c5.png": {
-    "mtime": 1792574890.0,
-    "seen": 1792954607.101967,
-    "ast_hash": "59eb8f5cfebc56579794d4697c251235",
+    "mtime": 1793651868.970661,
+    "seen": 1793658711.8890078,
+    "ast_hash": "a74c14d83f6c627157369c540a0fdc98",
     "semantic_hash": ""
   },
   "hardware/wiring-main-c5.svg": {
-    "mtime": 1792574883.0,
-    "seen": 1792954607.1019678,
-    "ast_hash": "228269d6773871c488ea8ea6590ba033",
+    "mtime": 1793651861.2576625,
+    "seen": 1793658711.8890104,
+    "ast_hash": "e9d9368845ecdb970a3196dcf701a9ad",
     "semantic_hash": ""
   },
   "hardware/wiring-main.png": {
@@ -483,6 +483,114 @@
     "mtime": 1792572394.0,
     "seen": 1792954607.1019695,
     "ast_hash": "8569d4d5c70caf4344b56f0070a37698",
+    "semantic_hash": ""
+  },
+  ".github/workflows/dashboard-pages.yml": {
+    "mtime": 1793657449.9300923,
+    "seen": 1793658711.8887246,
+    "ast_hash": "bbe1822022dd091062a0fd6e0549d40d",
+    "semantic_hash": ""
+  },
+  "backend/eve_backend/discovery.py": {
+    "mtime": 1793657341.471586,
+    "seen": 1793658711.8887632,
+    "ast_hash": "1e2612c50aaeb1a0a8d7ff7f7b65f403",
+    "semantic_hash": ""
+  },
+  "dashboard/app.js": {
+    "mtime": 1793657598.7434337,
+    "seen": 1793658711.8887737,
+    "ast_hash": "8d1e5b4d2b919ee469823f67d6e6da9d",
+    "semantic_hash": ""
+  },
+  "dashboard/vendor/esptool-js-0.7.0.js": {
+    "mtime": 1793657645.697188,
+    "seen": 1793658711.8887763,
+    "ast_hash": "6865e75676bb5e34740f1f4e3b308512",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/leds.cpp": {
+    "mtime": 1793014144.0,
+    "seen": 1793658711.8888047,
+    "ast_hash": "1005f70a0c578655036a6857ba2fcfaa",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/leds.h": {
+    "mtime": 1793014144.0,
+    "seen": 1793658711.8888092,
+    "ast_hash": "eddfb9b532d61d285eca3ade0e505b4e",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/netcfg.cpp": {
+    "mtime": 1793657299.4329948,
+    "seen": 1793658711.8888144,
+    "ast_hash": "cd65171daabc5047f1a5a972daf14ad5",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/netcfg.h": {
+    "mtime": 1793657298.8033156,
+    "seen": 1793658711.8888168,
+    "ast_hash": "014b72a8d283927bb506c8af72014863",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/vision_link.cpp": {
+    "mtime": 1793657086.0507426,
+    "seen": 1793658711.8888357,
+    "ast_hash": "176a6b6c116370e3129e9332170a0367",
+    "semantic_hash": ""
+  },
+  "firmware/main/src/vision_link.h": {
+    "mtime": 1793657086.6773498,
+    "seen": 1793658711.8888378,
+    "ast_hash": "8a50289adc8e0564384c360bc162f2a3",
+    "semantic_hash": ""
+  },
+  "firmware/uno_lcd_test/src/main.cpp": {
+    "mtime": 1793019805.0,
+    "seen": 1793658711.8888402,
+    "ast_hash": "3907b45fe918457dd78efb12a0d1e5f2",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/wifi.cpp": {
+    "mtime": 1793657341.0030143,
+    "seen": 1793658711.8889105,
+    "ast_hash": "904e8a6ef2a6f3ca8f1b16a0c777b1b8",
+    "semantic_hash": ""
+  },
+  "firmware/vision/src/wifi.h": {
+    "mtime": 1793657340.473798,
+    "seen": 1793658711.8889134,
+    "ast_hash": "dc6d3df826f484269380152389781cf7",
+    "semantic_hash": ""
+  },
+  "tools/dashboard_server.py": {
+    "mtime": 1793657407.3370938,
+    "seen": 1793658711.888916,
+    "ast_hash": "efd49be7243c74d7f1c0a4194602811d",
+    "semantic_hash": ""
+  },
+  "dashboard/README.md": {
+    "mtime": 1793657450.4435217,
+    "seen": 1793658711.8889449,
+    "ast_hash": "dd69a5bdd6586711645bc51a6c541e51",
+    "semantic_hash": ""
+  },
+  "dashboard/index.html": {
+    "mtime": 1793657516.56066,
+    "seen": 1793658711.8889477,
+    "ast_hash": "12cab1cfba0d0a07d663c2fb3528718f",
+    "semantic_hash": ""
+  },
+  "firmware/uno_lcd_test/README.md": {
+    "mtime": 1793019837.0,
+    "seen": 1793658711.8889506,
+    "ast_hash": "c1fafa5e079d6682283dfbc2ca291156",
+    "semantic_hash": ""
+  },
+  "hardware/wiring-main-c5-pins.md": {
+    "mtime": 1793651742.5833538,
+    "seen": 1793658711.8889744,
+    "ast_hash": "9d5525c286c0a06daf7ab397e8ffca26",
     "semantic_hash": ""
   }
 }

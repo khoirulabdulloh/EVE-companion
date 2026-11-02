@@ -33,6 +33,12 @@ volatile uint32_t lastPlayMs = 0;
 uint32_t conversationStartMs = 0;
 backend::ToolHandler toolHandler = nullptr;
 backend::HelloHandler helloHandler = nullptr;
+bool wsStarted = false;  // ws.begin() called with a backend address
+String wsHost;
+uint16_t wsPort = 0;
+const char* wsVia = "";  // "mdns" or "saved"
+uint32_t nextFindMs = 0;
+bool findAgain = false;
 
 void micTask(void*) {
   int16_t block[kChunkSamples];
@@ -144,12 +150,9 @@ void begin(ToolHandler onTool, HelloHandler onHello) {
     netcfg::startSetup();
     return;
   }
-  const netcfg::Settings& net = netcfg::settings();
-  netcfg::connectWifi();
-  ws.begin(net.host.c_str(), net.port, "/");
+  netcfg::connectWifi();  // the backend address is looked up once WiFi is up (loop)
   ws.onEvent(onEvent);
   ws.setReconnectInterval(2000);
-  if (verbose) Serial.printf("backend: WiFi \"%s\", backend ws://%s:%u\n", net.ssid.c_str(), net.host.c_str(), net.port);
 }
 
 void loop() {
@@ -161,6 +164,30 @@ void loop() {
     wifiReported = true;
   }
   if (WiFi.status() != WL_CONNECTED) return;  // connecting before WiFi is up only logs errors
+  // Find the backend (mDNS, else the saved address) when WiFi comes up, and again every 30 s while
+  // not connected, so a backend PC that got a new IP is found without any setting.
+  const uint32_t now = millis();
+  if (!connected && (findAgain || now >= nextFindMs)) {
+    findAgain = false;
+    nextFindMs = now + 30000;
+    String host;
+    uint16_t port;
+    bool viaMdns;
+    if (netcfg::findBackend(host, port, viaMdns)) {
+      if (!wsStarted || host != wsHost || port != wsPort) {
+        if (wsStarted) ws.disconnect();
+        ws.begin(host.c_str(), port, "/");
+        wsStarted = true;
+        wsHost = host;
+        wsPort = port;
+        wsVia = viaMdns ? "mdns" : "saved";
+        Serial.printf("backend: ws://%s:%u (%s)\n", host.c_str(), port, viaMdns ? "found by mDNS" : "saved address");
+      }
+    } else if (!wsStarted) {
+      Serial.println("backend: not found by mDNS yet and no saved address; retrying every 30 s");
+    }
+  }
+  if (!wsStarted) return;
   ws.loop();
   if (conversing && millis() - max(conversationStartMs, static_cast<uint32_t>(lastPlayMs)) > kIdleEndMs) {
     Serial.println("backend: no reply for 60 s");
@@ -191,6 +218,10 @@ void toggleConversation() {
 bool inConversation() { return conversing; }
 
 bool isConnected() { return connected; }
+
+String address() { return wsStarted ? wsHost + ":" + wsPort + " (" + wsVia + ")" : String(); }
+
+void findBackendAgain() { findAgain = true; }
 
 void sendText(const char* text) {
   if (!connected) {

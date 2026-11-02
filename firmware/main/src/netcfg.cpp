@@ -1,6 +1,8 @@
 #include "netcfg.h"
 
+#include <ArduinoJson.h>
 #include <DNSServer.h>
+#include <ESPmDNS.h>
 #include <Preferences.h>
 #include <WebServer.h>
 #include <WiFi.h>
@@ -17,13 +19,17 @@ constexpr const char* kApPass = SETUP_AP_PASS;
 #else
 constexpr const char* kApPass = "eve-setup";  // 8+ characters; set SETUP_AP_PASS in secrets.h to change
 #endif
-constexpr uint32_t kConnectTimeoutMs = 30000;  // no WiFi after this long = open the setup page
-constexpr uint32_t kSetupTimeoutMs = 600000;   // setup page untouched this long = restart and retry WiFi
+constexpr uint32_t kTryMs = 15000;           // per saved network; none up after all = open the setup page
+constexpr uint32_t kSetupTimeoutMs = 600000;  // setup page untouched this long = restart and retry WiFi
+constexpr const char* kMdnsName = "eve";      // the robot answers as eve.local
 
 Settings current;
 bool setupMode = false;
 uint32_t connectStartMs = 0;  // 0 = not waiting for WiFi
 uint32_t setupStartMs = 0;
+int order[kMaxNetworks];      // saved networks in the order they are tried
+int orderCount = 0;
+int attempt = 0;
 String networks;  // <option> list from the scan when setup started
 WebServer server(80);
 DNSServer dns;
@@ -42,6 +48,45 @@ String escape(const String& s) {
   return out;
 }
 
+int indexOf(const String& ssid) {
+  for (int i = 0; i < current.count; i++) {
+    if (current.networks[i].ssid == ssid) return i;
+  }
+  return -1;
+}
+
+void store() {
+  Preferences prefs;
+  prefs.begin("net", false);
+  prefs.putUChar("count", current.count);
+  for (int i = 0; i < kMaxNetworks; i++) {
+    const Network empty;
+    const Network& n = i < current.count ? current.networks[i] : empty;
+    const String k = String(i);
+    prefs.putString(("s" + k).c_str(), n.ssid);
+    prefs.putString(("u" + k).c_str(), n.username);
+    prefs.putString(("i" + k).c_str(), n.identity);
+    prefs.putString(("p" + k).c_str(), n.password);
+  }
+  prefs.putString("host", current.host);
+  prefs.putUShort("port", current.port);
+  prefs.end();
+}
+
+void beginAttempt() {
+  const Network& n = current.networks[order[attempt]];
+  Serial.printf("wifi: joining \"%s\" (%d of %d)\n", n.ssid.c_str(), attempt + 1, orderCount);
+  WiFi.disconnect();
+  if (n.username.isEmpty()) {
+    WiFi.begin(n.ssid.c_str(), n.password.c_str());
+  } else {
+    // PEAP without a CA certificate: the server certificate is not checked.
+    const String& identity = n.identity.isEmpty() ? n.username : n.identity;
+    WiFi.begin(n.ssid.c_str(), WPA2_AUTH_PEAP, identity.c_str(), n.username.c_str(), n.password.c_str());
+  }
+  connectStartMs = millis();
+}
+
 void scanNetworks() {
   networks = "";
   const int n = WiFi.scanNetworks();
@@ -57,24 +102,28 @@ void scanNetworks() {
 
 void handleRoot() {
   setupStartMs = millis();
+  const Network empty;
+  const Network& first = current.count > 0 ? current.networks[0] : empty;
   String page = F(
       "<!doctype html><html><head><meta charset=utf-8><meta name=viewport content='width=device-width'>"
       "<title>EVE setup</title><style>body{font-family:sans-serif;max-width:28em;margin:1em auto;padding:0 1em}"
       "label{display:block;margin-top:.8em}input{width:100%;padding:.4em;box-sizing:border-box}"
       "small{color:#666}button{margin-top:1.2em;padding:.6em 1.5em}</style></head><body><h2>EVE setup</h2>"
+      "<p><small>EVE remembers up to 5 networks; saving here adds this one.</small></p>"
       "<form method=post action=/save><label>WiFi name (SSID)<input name=ssid list=nets required value=\"");
-  page += escape(current.ssid);
+  page += escape(first.ssid);
   page += F("\"><datalist id=nets>");
   page += networks;
   page += F("</datalist></label><label>Username <small>only for Enterprise WiFi (office, campus); "
             "leave empty for home WiFi</small><input name=user autocomplete=off value=\"");
-  page += escape(current.username);
+  page += escape(first.username);
   page += F("\"></label><label>Identity <small>Enterprise only, optional; empty = username</small>"
             "<input name=identity autocomplete=off value=\"");
-  page += escape(current.identity);
+  page += escape(first.identity);
   page += F("\"></label><label>Password <small>empty keeps the saved one</small>"
             "<input name=pass type=password autocomplete=off></label>"
-            "<label>Backend PC address<input name=host required value=\"");
+            "<label>Backend PC address <small>optional: EVE finds the backend by itself (mDNS); "
+            "only needed where that is blocked</small><input name=host value=\"");
   page += escape(current.host);
   page += F("\"></label><label>Backend port<input name=port type=number min=1 max=65535 value=\"");
   page += current.port;
@@ -83,37 +132,24 @@ void handleRoot() {
 }
 
 void handleSave() {
-  Settings next = current;
+  Network next;
   next.ssid = server.arg("ssid");
   next.username = server.arg("user");
   next.identity = server.arg("identity");
-  if (server.arg("pass").length() > 0) next.password = server.arg("pass");
-  next.host = server.arg("host");
-  next.port = server.arg("port").toInt();
-  next.ssid.trim();
-  next.username.trim();
-  next.identity.trim();
-  next.host.trim();
-  if (next.ssid.isEmpty() || next.ssid.length() > 32 || next.host.isEmpty() || next.port == 0 ||
-      next.password.length() > 63) {
-    server.send(400, "text/plain", "Check the fields: SSID 1-32 characters, password up to 63, a backend address and port.");
+  next.password = server.arg("pass");
+  const String host = server.arg("host");
+  const long port = server.arg("port").toInt();
+  if (port < 1 || port > 65535 || !addNetwork(next) || !setBackend(host, port)) {
+    server.send(400, "text/plain", "Check the fields: SSID 1-32 characters, password up to 63, port 1-65535.");
     return;
   }
-  Preferences prefs;
-  prefs.begin("net", false);
-  prefs.putString("ssid", next.ssid);
-  prefs.putString("user", next.username);
-  prefs.putString("identity", next.identity);
-  prefs.putString("pass", next.password);
-  prefs.putString("host", next.host);
-  prefs.putUShort("port", next.port);
-  prefs.end();
   server.send(200, "text/html",
               "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
-              "<p>Saved. EVE restarts and joins the WiFi. If it cannot connect within 30 s, "
+              "<p>Saved. EVE restarts and joins the WiFi. If it cannot connect, "
               "the EVE-Setup network comes back.</p>");
   Serial.printf("setup: saved WiFi \"%s\"%s, backend %s:%u, restarting\n", next.ssid.c_str(),
-                next.username.isEmpty() ? "" : " (enterprise)", next.host.c_str(), next.port);
+                next.username.isEmpty() ? "" : " (enterprise)", current.host.isEmpty() ? "(mDNS)" : current.host.c_str(),
+                current.port);
   delay(1000);
   ESP.restart();
 }
@@ -121,11 +157,14 @@ void handleSave() {
 
 void begin() {
 #ifdef WIFI_SSID
-  current.ssid = WIFI_SSID;
-  current.password = WIFI_PASS;
-#endif
+  if (strlen(WIFI_SSID) > 0) {
+    current.networks[0].ssid = WIFI_SSID;
+    current.networks[0].password = WIFI_PASS;
 #ifdef WIFI_USER
-  current.username = WIFI_USER;
+    current.networks[0].username = WIFI_USER;
+#endif
+    current.count = 1;
+  }
 #endif
 #ifdef BACKEND_HOST
   current.host = BACKEND_HOST;
@@ -133,34 +172,53 @@ void begin() {
 #endif
   Preferences prefs;
   if (prefs.begin("net", true)) {  // read-only; fails when nothing was ever saved
-    if (prefs.isKey("ssid")) {
-      current.ssid = prefs.getString("ssid");
-      current.username = prefs.getString("user");
-      current.identity = prefs.getString("identity");
-      current.password = prefs.getString("pass");
-      current.host = prefs.getString("host");
-      current.port = prefs.getUShort("port", 8765);
+    if (prefs.isKey("count")) {
+      current.count = min<int>(prefs.getUChar("count", 0), kMaxNetworks);
+      for (int i = 0; i < current.count; i++) {
+        const String k = String(i);
+        current.networks[i].ssid = prefs.getString(("s" + k).c_str());
+        current.networks[i].username = prefs.getString(("u" + k).c_str());
+        current.networks[i].identity = prefs.getString(("i" + k).c_str());
+        current.networks[i].password = prefs.getString(("p" + k).c_str());
+      }
+    } else if (prefs.isKey("ssid")) {  // settings from before the network list: one network
+      current.networks[0].ssid = prefs.getString("ssid");
+      current.networks[0].username = prefs.getString("user");
+      current.networks[0].identity = prefs.getString("identity");
+      current.networks[0].password = prefs.getString("pass");
+      current.count = current.networks[0].ssid.isEmpty() ? 0 : 1;
     }
+    if (prefs.isKey("host")) current.host = prefs.getString("host");
+    current.port = prefs.getUShort("port", current.port);
     prefs.end();
   }
 }
 
 const Settings& settings() { return current; }
 
-bool configured() { return !current.ssid.isEmpty() && !current.host.isEmpty(); }
+bool configured() { return current.count > 0; }
 
 void connectWifi() {
   WiFi.mode(WIFI_STA);
   WiFi.setSleep(false);  // power save adds latency to every packet
-  if (current.username.isEmpty()) {
-    WiFi.begin(current.ssid.c_str(), current.password.c_str());
-  } else {
-    // PEAP without a CA certificate: the server certificate is not checked.
-    const String& identity = current.identity.isEmpty() ? current.username : current.identity;
-    WiFi.begin(current.ssid.c_str(), WPA2_AUTH_PEAP, identity.c_str(), current.username.c_str(),
-               current.password.c_str());
+  // Saved networks in range first, strongest first (the scan is sorted by signal), then the rest
+  // (hidden networks do not show up in a scan).
+  orderCount = 0;
+  bool used[kMaxNetworks] = {};
+  const int found = WiFi.scanNetworks();
+  for (int i = 0; i < found; i++) {
+    const int k = indexOf(WiFi.SSID(i));
+    if (k >= 0 && !used[k]) {
+      used[k] = true;
+      order[orderCount++] = k;
+    }
   }
-  connectStartMs = millis();
+  WiFi.scanDelete();
+  for (int k = 0; k < current.count; k++) {
+    if (!used[k]) order[orderCount++] = k;
+  }
+  attempt = 0;
+  if (orderCount > 0) beginAttempt();
 }
 
 void startSetup() {
@@ -197,9 +255,116 @@ void loop() {
   if (connectStartMs == 0) return;
   if (WiFi.status() == WL_CONNECTED) {
     connectStartMs = 0;
-  } else if (millis() - connectStartMs > kConnectTimeoutMs) {
-    Serial.printf("setup: WiFi \"%s\" not up after 30 s\n", current.ssid.c_str());
-    startSetup();
+    Serial.printf("wifi: connected to \"%s\", IP %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+  } else if (millis() - connectStartMs > kTryMs) {
+    if (++attempt < orderCount) {
+      beginAttempt();
+    } else {
+      Serial.println("setup: no saved WiFi came up");
+      startSetup();
+    }
   }
+}
+
+String connectedSsid() { return WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String(); }
+
+bool findBackend(String& host, uint16_t& port, bool& viaMdns) {
+  static bool mdnsStarted = false;
+  if (!mdnsStarted) mdnsStarted = MDNS.begin(kMdnsName);
+  if (mdnsStarted && MDNS.queryService("eve", "tcp") > 0) {
+    host = MDNS.address(0).toString();
+    port = MDNS.port(0);
+    viaMdns = true;
+    return true;
+  }
+  if (current.host.isEmpty()) return false;
+  host = current.host;
+  port = current.port;
+  viaMdns = false;
+  return true;
+}
+
+bool addNetwork(Network net) {
+  net.ssid.trim();
+  net.username.trim();
+  net.identity.trim();
+  if (net.ssid.isEmpty() || net.ssid.length() > 32 || net.password.length() > 63) return false;
+  const int old = indexOf(net.ssid);
+  if (old >= 0 && net.password.isEmpty()) net.password = current.networks[old].password;
+  // Move everything down one place (dropping the old copy, or the oldest when full); the new one goes first.
+  int last = old >= 0 ? old : min(current.count, kMaxNetworks - 1);
+  for (int i = last; i > 0; i--) current.networks[i] = current.networks[i - 1];
+  current.networks[0] = net;
+  if (old < 0 && current.count < kMaxNetworks) current.count++;
+  store();
+  return true;
+}
+
+bool removeNetwork(const String& ssid) {
+  const int k = indexOf(ssid);
+  if (k < 0) return false;
+  for (int i = k; i < current.count - 1; i++) current.networks[i] = current.networks[i + 1];
+  current.networks[--current.count] = Network();
+  store();
+  return true;
+}
+
+bool setBackend(String host, uint16_t port) {
+  host.trim();
+  if (port == 0 || host.length() > 63) return false;
+  current.host = host;
+  current.port = port;
+  store();
+  return true;
+}
+
+void printScan() {
+  if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
+  const int n = WiFi.scanNetworks();
+  if (n < 0) {
+    Serial.println("@scan {\"error\":\"scan failed, try again\"}");
+    return;
+  }
+  JsonDocument doc;
+  JsonArray list = doc.to<JsonArray>();
+  for (int i = 0; i < n; i++) {
+    const String ssid = WiFi.SSID(i);
+    if (ssid.isEmpty()) continue;  // hidden network
+    bool listed = false;           // same name from another access point: keep the first (strongest)
+    for (JsonObject other : list) listed = listed || ssid == (other["ssid"] | "");
+    if (listed) continue;
+    JsonObject net = list.add<JsonObject>();
+    net["ssid"] = ssid;
+    net["rssi"] = WiFi.RSSI(i);
+    const wifi_auth_mode_t auth = WiFi.encryptionType(i);
+    net["auth"] = auth == WIFI_AUTH_OPEN ? "open" : auth == WIFI_AUTH_WPA2_ENTERPRISE ? "enterprise" : "personal";
+    net["saved"] = indexOf(ssid) >= 0;
+  }
+  WiFi.scanDelete();
+  Serial.print("@scan ");
+  serializeJson(doc, Serial);
+  Serial.println();
+}
+
+void printStatus() {
+  JsonDocument doc;
+  JsonArray list = doc["networks"].to<JsonArray>();
+  for (int i = 0; i < current.count; i++) {
+    JsonObject n = list.add<JsonObject>();
+    n["ssid"] = current.networks[i].ssid;
+    if (!current.networks[i].username.isEmpty()) n["user"] = current.networks[i].username;
+  }
+  doc["host"] = current.host;
+  doc["port"] = current.port;
+  doc["setup"] = setupMode;
+  doc["wifi"] = WiFi.status() == WL_CONNECTED;
+  if (WiFi.status() == WL_CONNECTED) {
+    doc["ssid"] = WiFi.SSID();
+    doc["ip"] = WiFi.localIP().toString();
+    doc["rssi"] = WiFi.RSSI();
+  }
+  Serial.print("@net ");
+  serializeJson(doc, Serial);
+  Serial.println();
 }
 }  // namespace netcfg

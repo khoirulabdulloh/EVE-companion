@@ -6,6 +6,7 @@ secrets.h
 
 # Build outputs
 .pio/
+dashboard/firmware/
 __pycache__/
 *.pyc
 .venv/

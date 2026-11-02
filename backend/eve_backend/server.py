@@ -7,6 +7,7 @@ from importlib import resources
 from websockets.asyncio.server import ServerConnection, serve
 
 from .config import Settings
+from .discovery import Announcer
 from .providers import SAMPLE_RATE, Provider, make_provider
 
 log = logging.getLogger(__name__)
@@ -92,4 +93,9 @@ async def run(settings: Settings) -> None:
     async with serve(lambda ws: handle_robot(ws, settings, instructions), settings.host, settings.port,
                      max_size=None) as server:
         log.info("listening on ws://%s:%d (provider: %s)", settings.host, settings.port, settings.provider)
-        await server.serve_forever()
+        announcer = Announcer(settings.port)
+        await announcer.start()
+        try:
+            await server.serve_forever()
+        finally:
+            await announcer.stop()

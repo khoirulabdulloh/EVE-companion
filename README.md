@@ -80,6 +80,10 @@ EVE Companion Robot/
 └── docs/
 ```
 
+## Dashboard
+
+A web dashboard to monitor EVE, change settings and flash firmware: [dashboard/README.md](dashboard/README.md). Double-click `START_DASHBOARD.bat`, open it in Chrome or Edge, and connect the Main board over USB. It shows status and sensors, runs the bench tests, adds WiFi networks (scan, password, connect; EVE remembers up to 5 and passes them to the Vision board) and flashes both boards from the browser. The backend is found automatically on the network (mDNS), so no IP address has to be typed.
+
 ## Getting started
 
 Not available yet. Phase 1 will deliver:

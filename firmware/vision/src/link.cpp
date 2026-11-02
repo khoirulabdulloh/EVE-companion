@@ -13,6 +13,7 @@
 #include "freertos/semphr.h"
 #include "stream.h"
 #include "vision.h"
+#include "wifi.h"
 
 static const char *TAG = "link";
 static const uart_port_t PORT = UART_NUM_1;      // link to the Main board
@@ -105,6 +106,21 @@ static void handle_line(uart_port_t from, const char *line) {
       cJSON_AddNumberToObject(o, "samples", p.second);
       cJSON_AddItemToArray(people, o);
     }
+    send_json(from, out);
+  } else if (strcmp(c, "wifi_add") == 0) {  // from Main; the password is never echoed back
+    const cJSON *ssid = cJSON_GetObjectItem(msg, "ssid");
+    const cJSON *pass = cJSON_GetObjectItem(msg, "pass");
+    send_ack(from, c, cJSON_IsString(ssid) && wifi_add(ssid->valuestring, cJSON_IsString(pass) ? pass->valuestring : ""));
+  } else if (strcmp(c, "wifi_remove") == 0) {
+    const cJSON *ssid = cJSON_GetObjectItem(msg, "ssid");
+    send_ack(from, c, cJSON_IsString(ssid) && wifi_remove(ssid->valuestring));
+  } else if (strcmp(c, "wifi_list") == 0) {
+    cJSON *out = cJSON_CreateObject();
+    cJSON_AddStringToObject(out, "t", "wifi");
+    cJSON *ssids = cJSON_AddArrayToObject(out, "ssids");
+    for (const auto &s : wifi_list()) cJSON_AddItemToArray(ssids, cJSON_CreateString(s.c_str()));
+    cJSON_AddStringToObject(out, "ssid", wifi_ssid().c_str());
+    cJSON_AddStringToObject(out, "ip", wifi_ip().c_str());
     send_json(from, out);
   } else {
     send_to(from, "{\"t\":\"err\",\"msg\":\"unknown cmd\"}");

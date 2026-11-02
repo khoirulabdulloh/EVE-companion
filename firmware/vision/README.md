@@ -15,7 +15,7 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
 
-Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `admin`, password `admin`. Copy `src/secrets.example.h` to `src/secrets.h` to join your WiFi and set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
+Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `admin`, password `admin`. WiFi networks added on the Main board from the web dashboard are passed to Vision over the link and stored (up to 5), so Vision joins the same networks; `WIFI_SSID` in `src/secrets.h` is one more network. Copy `src/secrets.example.h` to `src/secrets.h` to set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
 
 ## Ports on the Freenove board
 
@@ -62,6 +62,9 @@ Main to Vision:
 | `{"cmd":"forget_all"}` | Delete everyone. |
 | `{"cmd":"stream","on":true}` | Preview on or off. |
 | `{"cmd":"list"}` / `{"cmd":"ping"}` | List names / liveness check. |
+| `{"cmd":"wifi_add","ssid":"home","pass":"..."}` | Save a WiFi network (up to 5, newest first; WPA2/WPA3-Personal or open). Main sends these when a network is added from the dashboard. Joins it at once when the board is running its own access point. Answer: `ack`. |
+| `{"cmd":"wifi_remove","ssid":"home"}` | Forget a saved network. |
+| `{"cmd":"wifi_list"}` | Answer `{"t":"wifi","ssids":[...],"ssid":"home","ip":"192.168.1.23"}`: saved networks, the one in use and the dashboard address. |
 
 Names: 1 to 31 characters, letters, digits, space, `-` or `_`; `unknown` is reserved.
 

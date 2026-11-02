@@ -17,8 +17,9 @@ extern bool verbose;  // print face/lost/heartbeat events (replies, errors and o
 
 void begin();
 void loop();                   // call every loop iteration
-void send(const char* json);   // one command line, e.g. {"cmd":"ping"}
+void send(const char* json, bool echo = true);  // one command line, e.g. {"cmd":"ping"}; echo = print it
 void printStatus();
+bool isOnline();     // heartbeat seen within the last 3 s
 const Face& face();  // latest face event
 bool faceIsNew();    // true once per face event received since the last call
 }  // namespace vision

@@ -62,10 +62,10 @@ void loop() {
   }
 }
 
-void send(const char* json) {
+void send(const char* json, bool echo) {
   link.print(json);
   link.print('\n');
-  Serial.printf("to vision: %s\n", json);
+  if (echo) Serial.printf("to vision: %s\n", json);
 }
 
 void printStatus() {
@@ -73,6 +73,8 @@ void printStatus() {
                 online ? "online" : "offline", linesIn,
                 lastHeartbeatMs ? millis() - lastHeartbeatMs : 0, verbose ? "on" : "off");
 }
+bool isOnline() { return online; }
+
 const Face& face() { return latest; }
 
 bool faceIsNew() {

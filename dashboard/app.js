@@ -1,0 +1,579 @@
+// EVE dashboard: talks to the Main board over Web Serial (115200 baud) and flashes boards with esptool-js.
+// Serial protocol (firmware/main/src/main.cpp): single letters are commands, "{...}" goes to Vision,
+// other lines are messages to EVE. Dashboard lines start with "#" and are answered with "@tag {json}".
+// Runs from GitHub Pages or from the local helper (tools/dashboard_server.py, START_DASHBOARD.bat), which
+// adds building on this PC and this PC's address.
+import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
+
+const $ = (id) => document.getElementById(id);
+const BAUD = 115200;
+
+// ---------------------------------------------------------------- theme and navigation
+const THEME_KEY = "eve-theme";
+try { const t = localStorage.getItem(THEME_KEY); if (t) document.documentElement.dataset.theme = t; } catch {}
+$("btnTheme").onclick = () => {
+  const dark = document.documentElement.dataset.theme
+    ? document.documentElement.dataset.theme === "dark"
+    : matchMedia("(prefers-color-scheme: dark)").matches;
+  document.documentElement.dataset.theme = dark ? "light" : "dark";
+  try { localStorage.setItem(THEME_KEY, document.documentElement.dataset.theme); } catch {}
+};
+for (const b of document.querySelectorAll("#nav button")) {
+  b.onclick = () => {
+    document.querySelectorAll("#nav button").forEach((x) => x.classList.toggle("on", x === b));
+    document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
+    if (b.dataset.page === "wifi" && serial.port) send("#net");
+  };
+}
+
+// ---------------------------------------------------------------- helpers
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const now = () => new Date().toLocaleTimeString();
+function pill(id, cls, text) {
+  const p = $(id);
+  p.classList.remove("ok", "bad", "warn");
+  if (cls) p.classList.add(cls);
+  $(id + "Tx").textContent = text;
+}
+function event(text) {
+  const el = $("events");
+  el.textContent = `${now()}  ${text}\n` + el.textContent.slice(0, 6000);
+}
+function fmtUptime(s) {
+  if (s == null) return "–";
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60);
+  return h ? `${h} h ${m} m` : m ? `${m} m ${s % 60} s` : `${s} s`;
+}
+
+// ---------------------------------------------------------------- serial link
+const serial = { port: null, reader: null, writer: null, loop: null, buf: "", closing: false, timers: [] };
+const consoleLines = [];
+
+function consoleAdd(text, cls = "") {
+  const dashboardLine = /^(@|#)/.test(text) || (cls === "tx" && /^#/.test(text));
+  consoleLines.push(`[${now()}] ${cls === "tx" ? "> " : ""}${text}`);
+  if (consoleLines.length > 5000) consoleLines.shift();
+  if (dashboardLine && !$("showJson").checked) return;
+  const c = $("console");
+  const span = document.createElement("span");
+  if (cls) span.className = cls;
+  span.textContent = (cls === "tx" ? "> " : "") + text + "\n";
+  c.appendChild(span);
+  while (c.childNodes.length > 3000) c.removeChild(c.firstChild);
+  if ($("autoScroll").checked) c.scrollTop = c.scrollHeight;
+}
+
+async function send(line) {
+  if (!serial.writer) return false;
+  consoleAdd(line, "tx");
+  await serial.writer.write(new TextEncoder().encode(line + "\n"));
+  return true;
+}
+
+async function connect() {
+  if (!("serial" in navigator)) { $("noSerial").hidden = false; return; }
+  try {
+    const port = await navigator.serial.requestPort();
+    await openPort(port);
+  } catch (e) {
+    if (e.name !== "NotFoundError") event("connect failed: " + e.message);
+  }
+}
+
+async function openPort(port) {
+  await port.open({ baudRate: BAUD });
+  serial.port = port;
+  serial.writer = port.writable.getWriter();
+  serial.closing = false;
+  $("btnConnect").textContent = "Disconnect";
+  pill("pUsb", "ok", "connected");
+  consoleAdd("serial port open", "sys");
+  serial.loop = readLoop();
+  serial.timers.push(setInterval(() => send("#status"), 3000));
+  serial.timers.push(setInterval(() => { if ($("live").checked) send("#sensors"); }, 1000));
+  setTimeout(() => { send("#status"); send("#net"); }, 300);
+}
+
+async function readLoop() {
+  const decoder = new TextDecoder();
+  while (serial.port && serial.port.readable && !serial.closing) {
+    serial.reader = serial.port.readable.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await serial.reader.read();
+        if (done) break;
+        serial.buf += decoder.decode(value, { stream: true });
+        let i;
+        while ((i = serial.buf.search(/\r?\n/)) >= 0) {
+          const line = serial.buf.slice(0, i).replace(/\r$/, "");
+          serial.buf = serial.buf.slice(serial.buf[i] === "\r" ? i + 2 : i + 1);
+          if (line.length) handleLine(line);
+        }
+      }
+    } catch (e) {
+      if (!serial.closing) consoleAdd("read error: " + e.message, "err");
+    } finally {
+      serial.reader.releaseLock();
+      serial.reader = null;
+    }
+    if (!serial.closing) break;  // device lost
+  }
+  if (!serial.closing) await disconnect(true, true);
+}
+
+async function disconnect(lost = false, fromLoop = false) {
+  if (!serial.port) return null;
+  serial.closing = true;
+  serial.timers.forEach(clearInterval);
+  serial.timers = [];
+  try { if (serial.reader) await serial.reader.cancel(); } catch {}
+  if (!fromLoop) { try { await serial.loop; } catch {} }
+  try { if (serial.writer) { serial.writer.releaseLock(); } } catch {}
+  serial.writer = null;
+  const port = serial.port;
+  serial.port = null;
+  try { if (port) await port.close(); } catch {}
+  $("btnConnect").textContent = "Connect EVE Main";
+  pill("pUsb", lost ? "bad" : "", lost ? "disconnected" : "not connected");
+  consoleAdd(lost ? "serial port lost (unplugged?)" : "serial port closed", "sys");
+  return port;
+}
+
+$("btnConnect").onclick = () => (serial.port ? disconnect() : connect());
+
+// ---------------------------------------------------------------- incoming lines
+const state = { status: null, net: null, sensors: null, scan: [], vision: {} };
+
+function handleLine(line) {
+  const m = line.match(/^@(\w+) (.*)$/);
+  if (m) {
+    consoleAdd(line, "js");
+    let data;
+    try { data = JSON.parse(m[2]); } catch { return; }
+    onJson(m[1], data);
+    return;
+  }
+  consoleAdd(line);
+  if (line.startsWith("EVE: ")) chatAdd(line.slice(5), false);
+  const v = line.match(/^vision: (\{.*\})$/);
+  if (v) { try { onVision(JSON.parse(v[1])); } catch {} }
+  if (/^(backend|wifi|setup|vision): /.test(line) && !v) event(line);
+  if (/^EVE Main boot/.test(line)) { event("EVE Main restarted"); setTimeout(() => { send("#status"); send("#net"); }, 1500); }
+  if (/^(Guru Meditation|abort\(\)|Backtrace)/.test(line)) event("crash: " + line);
+}
+
+function onJson(tag, d) {
+  if (tag === "status") renderStatus(d);
+  else if (tag === "sensors") renderSensors(d);
+  else if (tag === "net") onNet(d);
+  else if (tag === "scan") renderScan(d);
+  else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
+}
+
+function renderStatus(d) {
+  state.status = d;
+  $("tUp").textContent = fmtUptime(d.uptime_s);
+  $("tChip").textContent = d.chip || "–";
+  $("tHeap").textContent = d.heap ? Math.round(d.heap / 1024) + " KB" : "–";
+  $("tFw").textContent = "firmware " + (d.fw || "–");
+  $("tBackend").textContent = d.backend ? (d.conversation ? "talking" : "connected") : "offline";
+  $("tBackendAddr").textContent = d.backend_addr || "not found yet";
+  pill("pBackend", d.backend ? "ok" : d.backend_addr ? "warn" : "bad", d.backend ? (d.conversation ? "in conversation" : "connected") : d.backend_addr ? "connecting" : "not found");
+  pill("pVision", d.vision ? "ok" : "bad", d.vision ? "online" : "offline");
+  if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
+  renderToggles(d.toggles || {});
+  $("backendNow").innerHTML = d.backend_addr
+    ? `In use: <b>${esc(d.backend_addr)}</b> ${d.backend ? '<span class="badge ok">connected</span>' : '<span class="badge">connecting</span>'}`
+    : "Not found yet. Start the backend on the PC (python -m eve_backend).";
+}
+
+const TOGGLES = [
+  ["s", "Sensor lines every second (serial)"],
+  ["f", "Frame time and free heap (serial)"],
+  ["v", "Link status lines (WiFi, backend)"],
+  ["u", "Vision events (face, lost, heartbeat)"],
+  ["g", "Head follows the face Vision sees"],
+  ["e", "Greet known faces by name"],
+];
+function renderToggles(t) {
+  const box = $("toggles");
+  if (!box.childElementCount) {
+    box.innerHTML = TOGGLES.map(([k, label]) =>
+      `<div class="toggle"><span>${esc(label)} <span class="badge">${k}</span></span><label class="switch"><input type="checkbox" data-toggle="${k}"><span></span></label></div>`).join("");
+    box.querySelectorAll("input").forEach((i) => (i.onchange = async () => {
+      await send(i.dataset.toggle);
+      setTimeout(() => send("#status"), 250);
+    }));
+  }
+  box.querySelectorAll("input").forEach((i) => (i.checked = !!t[i.dataset.toggle]));
+}
+
+const hist = { dist: [], volt: [] };
+function renderSensors(d) {
+  state.sensors = d;
+  const dist = d.distance_mm;
+  $("tDist").textContent = dist == null ? "no sensor" : dist < 0 ? "out of range" : dist + " mm";
+  $("tVolt").textContent = d.supply_volts == null ? "no sensor" : d.supply_volts.toFixed(2) + " V";
+  $("tCurr").textContent = d.current_ma == null ? "INA219" : d.current_ma + " mA";
+  $("tHead").textContent = d.head_yaw_deg == null ? "–" : `${Math.round(d.head_yaw_deg)}° / ${Math.round(d.head_pitch_deg)}°`;
+  $("tTouch").textContent = `${d.touch_pad_1 ? "●" : "○"} / ${d.touch_pad_2 == null ? "–" : d.touch_pad_2 ? "●" : "○"}`;
+  const a = d.accel_g || [], g = d.gyro_dps || [];
+  ["ax", "ay", "az"].forEach((id, i) => ($(id).textContent = a[i] ?? "–"));
+  ["gx", "gy", "gz"].forEach((id, i) => ($(id).textContent = g[i] ?? "–"));
+  push(hist.dist, dist != null && dist >= 0 ? dist : null);
+  push(hist.volt, d.supply_volts ?? null);
+  spark($("spDist"), hist.dist, "#0ea5e9");
+  spark($("spVolt"), hist.volt, "#12a150");
+}
+function push(arr, v) { arr.push(v); if (arr.length > 120) arr.shift(); }
+function spark(cv, data, color) {
+  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
+  cv.width = w * dpr; cv.height = h * dpr;
+  const ctx = cv.getContext("2d");
+  ctx.scale(dpr, dpr);
+  const vals = data.filter((v) => v != null);
+  if (vals.length < 2) return;
+  let lo = Math.min(...vals), hi = Math.max(...vals);
+  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
+  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+  let started = false;
+  data.forEach((v, i) => {
+    if (v == null) { started = false; return; }
+    const x = (i / 119) * w, y = h - 4 - ((v - lo) / (hi - lo)) * (h - 8);
+    started ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    started = true;
+  });
+  ctx.stroke();
+  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--tx-3");
+  ctx.font = "11px system-ui";
+  ctx.fillText(hi.toFixed(hi < 20 ? 2 : 0), 2, 11);
+  ctx.fillText(lo.toFixed(lo < 20 ? 2 : 0), 2, h - 2);
+}
+
+function chatAdd(text, me) {
+  const box = $("chat");
+  if (box.firstElementChild && box.firstElementChild.classList.contains("muted")) box.innerHTML = "";
+  const d = document.createElement("div");
+  if (me) d.className = "me";
+  d.textContent = text;
+  box.appendChild(d);
+  box.scrollTop = box.scrollHeight;
+}
+$("btnSay").onclick = async () => {
+  const t = $("sayText").value.trim();
+  if (t.length < 2) return;
+  if (await send(t)) { chatAdd(t, true); $("sayText").value = ""; }
+};
+$("sayText").onkeydown = (e) => { if (e.key === "Enter") $("btnSay").click(); };
+
+// ---------------------------------------------------------------- control page
+document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => send(b.dataset.cmd)));
+document.querySelectorAll("[data-vision]").forEach((b) => (b.onclick = () => send(b.dataset.vision)));
+const nameOk = (n) => /^[A-Za-z0-9 _-]{1,31}$/.test(n) && n !== "unknown";
+$("btnEnroll").onclick = () => {
+  const n = $("visName").value.trim();
+  if (!nameOk(n)) return alert("Use 1-31 letters, digits, space, _ or -.");
+  send(JSON.stringify({ cmd: "enroll", id: n }));
+};
+$("btnForget").onclick = () => {
+  const n = $("visName").value.trim();
+  if (!nameOk(n)) return alert("Use 1-31 letters, digits, space, _ or -.");
+  if (confirm(`Delete every face sample of "${n}" on the Vision board?`)) send(JSON.stringify({ cmd: "forget", id: n }));
+};
+
+function onVision(d) {
+  if (d.t === "wifi") {
+    state.vision.wifi = d;
+    $("visionInfo").innerHTML = d.ip
+      ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
+      : `Vision is not on a WiFi network. Saved: ${d.ssids.length ? esc(d.ssids.join(", ")) : "none"}.`;
+  } else if (d.t === "ack" && d.cmd?.startsWith("wifi_")) {
+    event(`Vision ${d.cmd}: ${d.ok ? "ok" : "failed"}`);
+  } else if (d.t === "enrolled") {
+    event(`Vision enrolled ${d.id}: ${d.ok ? "ok" : "failed"}`);
+  } else if (d.t === "people") {
+    event("Vision people: " + (d.ids.join(", ") || "none"));
+  }
+}
+
+// ---------------------------------------------------------------- WiFi page
+function onNet(d) {
+  if (d.error) { $("scanState").textContent = d.error; event("WiFi: " + d.error); return; }
+  if (d.saved) { event(`WiFi "${d.saved}" saved; EVE restarts and joins it`); $("joinBox").hidden = true; return; }
+  if (d.removed || d.synced != null || d.backend_saved) { event("WiFi settings updated"); send("#net"); return; }
+  state.net = d;
+  if (d.wifi) {
+    pill("pWifi", d.rssi > -70 ? "ok" : "warn", `${d.ssid} (${d.rssi} dBm)`);
+    $("tSsid").textContent = d.ssid; $("tIp").textContent = `${d.ip}, ${d.rssi} dBm`;
+  } else {
+    pill("pWifi", d.setup ? "warn" : "bad", d.setup ? "EVE-Setup page open" : d.networks?.length ? "connecting" : "no network saved");
+    $("tSsid").textContent = d.setup ? "setup" : "offline"; $("tIp").textContent = "–";
+  }
+  const tb = $("savedTable").tBodies[0];
+  tb.innerHTML = (d.networks || []).map((n) =>
+    `<tr><td>${esc(n.ssid)} ${d.ssid === n.ssid ? '<span class="badge ok">connected</span>' : ""}</td><td>${n.user ? "Enterprise" : "Personal"}</td>
+     <td style="text-align:right"><button class="btn sm" data-remove="${esc(n.ssid)}">Remove</button></td></tr>`).join("")
+    || '<tr><td colspan="3" class="muted">Nothing saved yet. Scan and pick a network.</td></tr>';
+  tb.querySelectorAll("[data-remove]").forEach((b) => (b.onclick = () => {
+    if (confirm(`Remove "${b.dataset.remove}" from EVE (and from Vision)?`)) send("#wifi remove " + JSON.stringify({ ssid: b.dataset.remove }));
+  }));
+  if (document.activeElement !== $("bHost")) $("bHost").value = d.host || "";
+  if (document.activeElement !== $("bPort")) $("bPort").value = d.port || 8765;
+}
+
+function bars(rssi) {
+  const n = rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
+  return `<span class="bars" title="${rssi} dBm">${[5, 8, 11, 14].map((h, i) => `<i class="${i < n ? "on" : ""}" style="height:${h}px"></i>`).join("")}</span>`;
+}
+function renderScan(d) {
+  if (!Array.isArray(d)) { $("scanState").textContent = d.error || "scan failed"; return; }
+  state.scan = d;
+  $("scanState").textContent = `${d.length} network${d.length === 1 ? "" : "s"} found`;
+  const tb = $("scanTable").tBodies[0];
+  tb.innerHTML = d.map((n, i) =>
+    `<tr class="pick" data-i="${i}"><td>${esc(n.ssid)} ${n.saved ? '<span class="badge ok">saved</span>' : ""}</td><td>${bars(n.rssi)}</td><td>${n.auth}</td><td style="text-align:right"><button class="btn sm">Choose</button></td></tr>`).join("");
+  tb.querySelectorAll("tr").forEach((tr) => (tr.onclick = () => pickNetwork(d[tr.dataset.i])));
+}
+function pickNetwork(n) {
+  $("joinBox").hidden = false;
+  $("jSsid").value = n?.ssid || "";
+  $("jEnt").hidden = n?.auth !== "enterprise";
+  $("jPass").value = "";
+  $("jPass").disabled = n?.auth === "open";
+  $("jPass").placeholder = n?.saved ? "empty = keep the saved password" : n?.auth === "open" ? "open network" : "";
+  (n?.auth === "open" ? $("btnJoin") : $("jPass")).focus();
+}
+$("btnScan").onclick = async () => {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  $("scanState").textContent = "scanning (a few seconds)…";
+  await send("#scan");
+};
+$("jShow").onchange = () => ($("jPass").type = $("jShow").checked ? "text" : "password");
+$("btnJoinCancel").onclick = () => { $("joinBox").hidden = true; $("jPass").value = ""; };
+$("btnJoin").onclick = async () => {
+  const ssid = $("jSsid").value.trim();
+  const pass = $("jPass").value;
+  if (!ssid) return alert("Choose or type a network name.");
+  if (pass && (pass.length < 8 || pass.length > 63) && $("jEnt").hidden) return alert("A WPA password has 8 to 63 characters.");
+  const msg = { ssid, pass };
+  if (!$("jEnt").hidden) { msg.user = $("jUser").value.trim(); msg.identity = $("jIdent").value.trim(); }
+  // Not shown in the console: the line holds the password.
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  consoleAdd(`#wifi add {"ssid":${JSON.stringify(ssid)},"pass":"…"}`, "tx");
+  await serial.writer.write(new TextEncoder().encode("#wifi add " + JSON.stringify(msg) + "\n"));
+  $("jPass").value = "";
+  $("scanState").textContent = "saved, EVE is restarting…";
+};
+$("jPass").onkeydown = (e) => { if (e.key === "Enter") $("btnJoin").click(); };
+$("btnNet").onclick = () => send("#net");
+$("btnSync").onclick = () => send("#wifi sync");
+$("btnBackendSave").onclick = () => {
+  const port = parseInt($("bPort").value, 10) || 8765;
+  send("#backend " + JSON.stringify({ host: $("bHost").value.trim(), port }));
+};
+
+// ---------------------------------------------------------------- serial page
+$("btnTx").onclick = async () => { const t = $("txLine").value; if (t.trim() && (await send(t.trim()))) $("txLine").value = ""; };
+$("txLine").onkeydown = (e) => { if (e.key === "Enter") $("btnTx").click(); };
+$("btnClear").onclick = () => { $("console").innerHTML = ""; };
+$("btnSaveLog").onclick = () => {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([consoleLines.join("\n")], { type: "text/plain" }));
+  a.download = `eve-serial-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}.txt`;
+  a.click();
+};
+
+// ---------------------------------------------------------------- local helper (START_DASHBOARD.bat)
+const local = { on: false, info: null };
+async function probeHelper() {
+  try {
+    const r = await fetch("api/info", { cache: "no-store" });
+    if (!r.ok) throw 0;
+    local.info = await r.json();
+    local.on = true;
+    $("hostInfo").textContent = `Local dashboard on ${local.info.hostname}` + (local.info.ip ? ` (${local.info.ip})` : "");
+    $("btnBackendHere").hidden = !local.info.ip;
+    $("btnBackendHere").textContent = `Use this PC (${local.info.ip})`;
+    $("fBuildBtns").hidden = false;
+    if (local.info.ssid) $("scanState").textContent = `This PC is on "${local.info.ssid}".`;
+  } catch {
+    $("hostInfo").textContent = location.protocol === "file:" ? "Opened as a file: use START_DASHBOARD.bat for building and this PC's address." : "Web version (GitHub Pages).";
+  }
+}
+$("btnBackendHere").onclick = () => {
+  if (!local.info?.ip) return;
+  $("bHost").value = local.info.ip;
+  send("#backend " + JSON.stringify({ host: local.info.ip, port: parseInt($("bPort").value, 10) || 8765 }));
+};
+
+// ---------------------------------------------------------------- flashing
+const BOARDS = [
+  { id: "main", name: "EVE Main (ESP32-C5, USB-UART / CH343)", chip: "ESP32-C5" },
+  { id: "vision", name: "EVE Vision (ESP32-S3 CAM, USB-UART port)", chip: "ESP32-S3" },
+];
+let manifest = null;
+$("fBoard").innerHTML = BOARDS.map((b) => `<option value="${b.id}">${esc(b.name)}</option>`).join("");
+
+async function loadManifest() {
+  $("fManifest").textContent = "Looking for firmware…";
+  try {
+    const r = await fetch("firmware/manifest.json", { cache: "no-store" });
+    if (!r.ok) throw new Error(r.status === 404 ? "no firmware/manifest.json" : "HTTP " + r.status);
+    manifest = await r.json();
+  } catch (e) {
+    manifest = null;
+    $("fManifest").innerHTML = `No built firmware found (${esc(e.message)}). ` +
+      (local.on ? "Press Build on this PC." : "Use .bin files from this PC, or start START_DASHBOARD.bat.");
+    return;
+  }
+  showBoardFirmware();
+}
+function boardFirmware() { return manifest?.boards?.find((b) => b.id === $("fBoard").value); }
+function showBoardFirmware() {
+  const b = boardFirmware();
+  if (!manifest) return;
+  if (!b || !b.files?.length) {
+    $("fManifest").innerHTML = `No firmware for this board yet${b?.error ? ": " + esc(b.error) : ""}.` + (local.on ? " Press Build on this PC." : "");
+    return;
+  }
+  $("fManifest").innerHTML = `<b>${esc(b.env)}</b>, built ${esc(b.built || "?")} <span class="badge">${esc(manifest.source || "")}</span>` +
+    `<table style="margin-top:6px">${b.files.map((f) => `<tr><td class="small">${esc(f.name)}</td><td class="small">0x${f.offset.toString(16)}</td><td class="small">${f.size ? Math.round(f.size / 1024) + " KB" : ""}</td></tr>`).join("")}</table>`;
+}
+$("fBoard").onchange = () => {
+  const b = BOARDS.find((x) => x.id === $("fBoard").value);
+  $("fBoardInfo").textContent = b.id === "main"
+    ? "Plug in the Main board's USB-UART port. Flashing keeps WiFi settings and expression images."
+    : "Plug in the Vision board's USB-UART (CH343) port, not the OTG webcam port. Flashing keeps faces and WiFi.";
+  showBoardFirmware();
+};
+$("fBoard").onchange();
+$("fSource").onchange = () => {
+  const files = $("fSource").value === "files";
+  $("fFilesBox").hidden = !files;
+  $("fBuildBox").hidden = files;
+  if (files && !$("fFiles").childElementCount) addFileRow("0x0");
+};
+function addFileRow(offset = "0x10000") {
+  const row = document.createElement("div");
+  row.className = "row";
+  row.style.marginBottom = "6px";
+  row.innerHTML = `<input type="file" accept=".bin" style="flex:1;min-width:0"><input type="text" value="${offset}" style="width:100px;font-family:var(--mono)"><button class="btn sm">✕</button>`;
+  row.querySelector("button").onclick = () => row.remove();
+  $("fFiles").appendChild(row);
+}
+$("btnAddFile").onclick = () => addFileRow();
+$("fErase").onchange = () => ($("fEraseWarn").hidden = !$("fErase").checked);
+$("btnReloadFw").onclick = loadManifest;
+
+function flog(text) { const el = $("fLog"); el.textContent += text + "\n"; el.scrollTop = el.scrollHeight; }
+
+async function collectImages() {
+  if ($("fSource").value === "files") {
+    const out = [];
+    for (const row of $("fFiles").children) {
+      const [file, off] = row.querySelectorAll("input");
+      if (!file.files[0]) continue;
+      const offset = parseInt(off.value, 16);
+      if (Number.isNaN(offset)) throw new Error(`bad offset "${off.value}"`);
+      out.push({ name: file.files[0].name, offset, data: new Uint8Array(await file.files[0].arrayBuffer()) });
+    }
+    if (!out.length) throw new Error("choose at least one .bin file");
+    return out;
+  }
+  const b = boardFirmware();
+  if (!b?.files?.length) throw new Error("no built firmware for this board");
+  const out = [];
+  for (const f of b.files) {
+    const r = await fetch(new URL(f.url, new URL("firmware/manifest.json", location.href)), { cache: "no-store" });
+    if (!r.ok) throw new Error(`${f.name}: HTTP ${r.status}`);
+    out.push({ name: f.name, offset: f.offset, data: new Uint8Array(await r.arrayBuffer()) });
+  }
+  return out;
+}
+
+$("btnFlash").onclick = async () => {
+  if (!("serial" in navigator)) return alert("Flashing needs Chrome or Edge on a PC.");
+  const board = BOARDS.find((x) => x.id === $("fBoard").value);
+  let images;
+  try { images = await collectImages(); } catch (e) { return alert(e.message); }
+  if ($("fErase").checked && !confirm("Erase the whole flash first? Saved WiFi and stored data are lost.")) return;
+  $("btnFlash").disabled = true;
+  $("fLog").textContent = "";
+  $("fProg").style.width = "0";
+  // The monitor and esptool cannot share the port: release ours, and pick the port for the board.
+  let port = null;
+  const hadMonitor = !!serial.port;
+  if (hadMonitor && board.id === "main") port = await disconnect();
+  else if (hadMonitor) await disconnect();
+  let transport = null;
+  try {
+    if (!port) port = await navigator.serial.requestPort();
+    transport = new Transport(port, false);
+    const terminal = { clean() {}, writeLine: flog, write: (t) => flog(t) };
+    const loader = new ESPLoader({ transport, baudrate: 460800, romBaudrate: BAUD, terminal });
+    $("fState").textContent = "connecting (hold BOOT and tap RESET if this hangs)…";
+    const chip = await loader.main();
+    flog("chip: " + chip);
+    if (!chip.toUpperCase().includes(board.chip.replace("ESP32-", ""))) {
+      throw new Error(`this is ${chip}, not ${board.chip}: wrong board or port`);
+    }
+    if ($("fErase").checked) { $("fState").textContent = "erasing…"; await loader.eraseFlash(); }
+    $("fState").textContent = "writing…";
+    const total = images.reduce((s, f) => s + f.data.length, 0);
+    const done = new Array(images.length).fill(0);
+    await loader.writeFlash({
+      fileArray: images.map((f) => ({ data: f.data, address: f.offset })),
+      flashMode: "keep", flashFreq: "keep", flashSize: "keep",
+      eraseAll: false, compress: true,
+      reportProgress: (i, written) => {
+        done[i] = written;
+        $("fProg").style.width = (100 * done.reduce((a, b) => a + b, 0) / total).toFixed(1) + "%";
+      },
+    });
+    $("fProg").style.width = "100%";
+    await loader.after("hard_reset");
+    $("fState").textContent = "done, the board restarts";
+    flog("done");
+  } catch (e) {
+    $("fState").textContent = "failed: " + e.message;
+    flog("ERROR: " + e.message);
+  } finally {
+    try { if (transport) await transport.disconnect(); } catch {}
+    $("btnFlash").disabled = false;
+  }
+  if (board.id === "main" && port) {
+    try { await openPort(port); } catch (e) { flog("monitor did not reopen: " + e.message); }
+  }
+};
+
+// Building on this PC (local helper only).
+$("btnBuild").onclick = async () => {
+  const board = $("fBoard").value;
+  $("buildLogBox").hidden = false;
+  $("bLog").textContent = "";
+  $("btnBuild").disabled = true;
+  try {
+    const r = await fetch("api/build", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ board }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+    let pos = 0;
+    for (;;) {
+      await new Promise((res) => setTimeout(res, 1000));
+      const s = await (await fetch(`api/build?from=${pos}`, { cache: "no-store" })).json();
+      $("bLog").textContent += s.log;
+      pos = s.next;
+      $("bLog").scrollTop = $("bLog").scrollHeight;
+      if (!s.running) { $("bLog").textContent += s.ok ? "\nBUILD OK\n" : "\nBUILD FAILED\n"; break; }
+    }
+    await loadManifest();
+  } catch (e) {
+    $("bLog").textContent += "\n" + e.message;
+  } finally {
+    $("btnBuild").disabled = false;
+  }
+};
+
+// ---------------------------------------------------------------- start
+if (!("serial" in navigator)) $("noSerial").hidden = false;
+else navigator.serial.addEventListener("disconnect", (e) => { if (e.target === serial.port && !serial.closing) disconnect(true); });
+probeHelper().then(loadManifest);

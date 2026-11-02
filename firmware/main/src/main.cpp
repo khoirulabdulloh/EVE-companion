@@ -6,6 +6,8 @@
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
 // e = greet known faces by name on/off,
+// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend),
+// answered with one JSON line starting with @ (see runDashboardCommand),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
@@ -471,6 +473,124 @@ void displaySpeedSweep() {
 // (Arduino IDE; set the line ending to Newline) or one character per key press (pio device monitor).
 String serialLine;
 
+void runTool(const char* name, JsonObjectConst args, JsonObject result);
+
+void printJsonLine(const char* tag, JsonDocument& doc) {
+  Serial.print(tag);
+  serializeJson(doc, Serial);
+  Serial.println();
+}
+
+// Sends one saved network to Vision so both boards join the same WiFi. Vision only does WPA2/WPA3-Personal.
+// Not echoed on the serial monitor, because the line holds the password.
+void sendWifiToVision(const netcfg::Network& net) {
+  if (!net.username.isEmpty()) return;
+  JsonDocument doc;
+  doc["cmd"] = "wifi_add";
+  doc["ssid"] = net.ssid;
+  doc["pass"] = net.password;
+  String json;
+  serializeJson(doc, json);
+  vision::send(json.c_str(), false);
+}
+
+// "#wifi add {ssid, pass, user, identity}"  saves a network (also sent to Vision) and joins the saved
+//                                           networks again (restart), "#wifi remove {ssid}",
+// "#wifi sync"                              sends every saved network to Vision,
+// "#backend {host, port}"                   fallback backend address (empty host = mDNS only).
+void runNetworkCommand(const String& cmd) {
+  const int space = cmd.indexOf(' ', cmd.startsWith("wifi ") ? 5 : 0);
+  const String verb = cmd.startsWith("backend ") ? "backend" : cmd.substring(5, space < 0 ? cmd.length() : space);
+  JsonDocument in;
+  if (space > 0 && deserializeJson(in, cmd.substring(space + 1))) {
+    Serial.println("@net {\"error\":\"bad JSON\"}");
+    return;
+  }
+  if (verb == "add") {
+    netcfg::Network net;
+    net.ssid = in["ssid"] | "";
+    net.password = in["pass"] | "";
+    net.username = in["user"] | "";
+    net.identity = in["identity"] | "";
+    if (!netcfg::addNetwork(net)) {
+      Serial.println("@net {\"error\":\"check the fields: SSID 1-32 characters, password up to 63\"}");
+      return;
+    }
+    sendWifiToVision(netcfg::settings().networks[0]);
+    Serial.printf("@net {\"saved\":\"%s\"}\n", netcfg::settings().networks[0].ssid.c_str());
+    Serial.println("wifi: saved, restarting to join");
+    delay(1000);  // let the Vision line go out
+    ESP.restart();
+  } else if (verb == "remove") {
+    const String ssid = in["ssid"] | "";
+    const bool ok = netcfg::removeNetwork(ssid);
+    if (ok) {
+      JsonDocument out;
+      out["cmd"] = "wifi_remove";
+      out["ssid"] = ssid;
+      String json;
+      serializeJson(out, json);
+      vision::send(json.c_str());
+    }
+    Serial.println(ok ? "@net {\"removed\":true}" : "@net {\"error\":\"not saved\"}");
+  } else if (verb == "sync") {
+    for (int i = netcfg::settings().count - 1; i >= 0; i--) {  // oldest first, so Vision keeps the same order
+      sendWifiToVision(netcfg::settings().networks[i]);
+      delay(300);
+    }
+    Serial.printf("@net {\"synced\":%d}\n", netcfg::settings().count);
+  } else if (verb == "backend") {
+    const String host = in["host"] | "";
+    if (!netcfg::setBackend(host, in["port"] | 8765)) {
+      Serial.println("@net {\"error\":\"bad backend address\"}");
+      return;
+    }
+    backend::findBackendAgain();
+    Serial.println("@net {\"backend_saved\":true}");
+  } else {
+    Serial.println("@net {\"error\":\"use #wifi add|remove|sync or #backend\"}");
+  }
+}
+
+// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", plus the
+// network commands above. Each answer is one line: "@tag " + JSON.
+void runDashboardCommand(String cmd) {
+  cmd.trim();
+  if (cmd == "status") {
+    JsonDocument doc;
+    doc["fw"] = __DATE__ " " __TIME__;
+    doc["chip"] = ESP.getChipModel();
+    doc["uptime_s"] = millis() / 1000;
+    doc["heap"] = ESP.getFreeHeap();
+    doc["backend"] = backend::isConnected();
+    doc["conversation"] = backend::inConversation();
+    doc["vision"] = vision::isOnline();
+    doc["backend_addr"] = backend::address();
+    doc["setup"] = netcfg::inSetup();
+    JsonObject toggles = doc["toggles"].to<JsonObject>();
+    toggles["s"] = sensorReport;
+    toggles["f"] = frameReport;
+    toggles["v"] = backend::verbose;
+    toggles["u"] = vision::verbose;
+    toggles["g"] = followFace;
+    toggles["e"] = greetFaces;
+    printJsonLine("@status ", doc);
+  } else if (cmd == "sensors") {
+    JsonDocument args;
+    JsonDocument doc;
+    runTool("read_sensors", args.as<JsonObjectConst>(), doc.to<JsonObject>());
+    printJsonLine("@sensors ", doc);
+  } else if (cmd == "scan") {
+    netcfg::printScan();
+  } else if (cmd == "net") {
+    netcfg::printStatus();
+  } else if (cmd.startsWith("wifi ") || cmd.startsWith("backend ")) {
+    runNetworkCommand(cmd);
+  } else {
+    Serial.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
+  }
+}
+
 void printHelp() {
   const auto onOff = [](bool on) { return on ? "on" : "off"; };
   Serial.println("Commands (letter + Enter); any longer line is a message to EVE:");
@@ -482,6 +602,7 @@ void printHelp() {
   Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
   Serial.println("  w  LED ring test (red, green, blue, white, chase)");
   Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
+  Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend  web dashboard commands (JSON answers start with @)");
   Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
@@ -543,6 +664,8 @@ void handleSerial() {
     serialLine.trim();
     if (serialLine.startsWith("{")) {
       vision::send(serialLine.c_str());
+    } else if (serialLine.startsWith("#")) {
+      runDashboardCommand(serialLine.substring(1));
     } else if (serialLine.length() == 1) {
       runCommand(serialLine[0]);
     } else if (serialLine.length() > 1) {
