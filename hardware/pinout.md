@@ -8,7 +8,7 @@ Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not
 
 ## Current Main board: Waveshare ESP32-C5-WIFI6-KIT (N16R8)
 
-The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). Pin map approved by the user on 2026-10-21 (firmware env `eve_c5`). Not tested on hardware. Diagram: [wiring-main-c5.svg](wiring-main-c5.svg). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
+The Main board is the Waveshare ESP32-C5-WIFI6-KIT (PLAN.md D14, user decision 2026-10-21). Pin map approved by the user on 2026-10-21 (firmware env `eve_c5`), last revised 2026-11-02 to match `firmware/main/src/pins.h`. Tested on hardware: I2S speaker and mic (2026-10-23), WS2812 ring and Vision link (2026-10-26). The SPI LCD is on hold since 2026-10-27 (OLED planned). Diagram: [wiring-main-c5.svg](wiring-main-c5.svg) (PNG: [wiring-main-c5.png](wiring-main-c5.png)). Header order is from Waveshare's pinout image; check the silkscreen before wiring.
 
 Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); GPIO15 is on the header but is the PSRAM chip select on N16R8 modules, so it is unusable; 13/14 are USB (native port); 11/12 are UART0 (USB-UART port: flashing and logs); 28 is BOOT (strapping, must be high at boot) and is left free. Strapping pins 2, 3, 7, 25, 26, 27 only matter at reset (only GPIO28 sets the boot mode), so they carry ESP outputs or pulled-up lines only, never a sensor output. The C5 has one I2S peripheral, so mic and amp share BCLK and WS in full-duplex mode. SPI SCLK/MOSI use the IO MUX pins (6/7) so the display can run above 40 MHz.
 
@@ -18,22 +18,22 @@ Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); GPIO15 is
 | | WS | 0 | To INMP441 WS and MAX98357A LRC |
 | | DOUT | 2 | Strapping; to MAX98357A DIN |
 | | DIN | 1 | From INMP441 SD. INMP441 L/R to GND |
-| Display ST7789 (SPI) | SCLK | 6 | |
+| Display ST7789 (SPI), ON HOLD | SCLK | 6 | LCD parked 2026-10-27: only slow bit-bang (~41 kHz) drew correctly; cause unresolved. Wiring kept |
 | | MOSI (SDA/DIN) | 7 | Strapping; output only |
 | | CS | 8 | |
 | | DC | 9 | |
-| | RST | 24 | Firmware pulses it low at init, then releases it to input; keep the 10 kΩ pull-up to 3V3. User decision 2026-10-26 (was touch pad 1): the module stayed dark on an Uno without a hardware reset |
+| | RST | 14 | Firmware pulses it low at init, then holds it HIGH as an output (a released line picked up SPI crosstalk, 2026-10-27); the 10 kΩ pull-up to 3V3 is optional. User decision 2026-11-02: moved from GPIO24 to GPIO14 (native USB D+), so the C5 USB port can no longer be used; flash and log via the USB-UART port. GPIO24 is spare again |
 | | BL | n/a | Tie to 3V3 (must not float) |
 | I2C bus | SDA | 10 | VL53L0X, PCA9685, INA219, MPU6050 (addresses unchanged) |
 | | SCL | 26 | Strapping; pulled up, which is safe |
 | Touch TTP223 | pad 1, 2, 3 | 23, (none), (none) | Digital outputs, 3.3 V supply. Pad 3 was on GPIO15, which is the in-package PSRAM chip select (MSPI CS1) on the N16R8: driving it crashed the board on 2026-10-22. User decision 2026-10-22: two pads for now. User decision 2026-10-26: one pad (GPIO23, starts/ends a conversation), GPIO24 moved to display RST; the WiFi setup page opens from serial `n` or by itself when WiFi is not up. More pads can come later via an I2C GPIO expander |
-| LED rings WS2812B | DIN | 27 | Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series |
+| LED ring WS2812B | DIN | 27 | 24-LED ring, tested 2026-10-26. Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series. Powered from the 5 V servo/LED rail; firmware caps brightness at 50% |
 | Servo driver | PCA9685 OE | 4 | Add 10 kΩ pull-up to 3V3 so servos stay off during boot |
 | | PCA9685 channels | n/a | CH0 = head yaw, CH1 = head pitch (firmware `servos.h`) |
 | Vision link | UART1 RX | 5 | From Vision TX (GPIO42) |
 | | UART1 TX | 25 | Strapping; to Vision RX (GPIO41) |
 
-Spare: none. Reserved: 11, 12 (console), 13, 14 (USB; free while the native USB port is unused). 28 (BOOT). Power: 5 V logic rail into the 5V pin; leave VBAT open (onboard charger is 1S only). No ADC pin is used.
+Spare: 24 (touch pad 2 candidate). Never use: 15 (PSRAM chip select). Reserved: 11, 12 (console), 13 (USB D−; 14 is now LCD RST, so the native USB port is out of use). 28 (BOOT). Power: 5 V logic rail into the 5V pin; leave VBAT open (onboard charger is 1S only). No ADC pin is used.
 
 ## Previous Main board options
 
