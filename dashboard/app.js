@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.5.0";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.5.1";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -418,7 +418,7 @@ function onVision(d) {
     showBoardFirmware();
   } else if (d.t === "wifi") {
     state.vision.wifi = d;
-    if (d.ip) $("fVHost").placeholder = d.ip;  // target for updates over WiFi
+    if (d.ip) $("fVHost").placeholder = $("cHost").placeholder = d.ip;  // target for updates and the camera
     $("visionInfo").innerHTML = d.ip
       ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
       : `Vision is not on a WiFi network. Saved: ${d.ssids.length ? esc(d.ssids.join(", ")) : "none"}.`;
@@ -580,6 +580,81 @@ $("btnSaveLog").onclick = () => {
   a.download = `eve-serial-${new Date().toISOString().slice(0, 19).replace(/:/g, "")}.txt`;
   a.click();
 };
+
+// ---------------------------------------------------------------- camera (Vision board)
+// Status and the preview switch go through the local helper (/api/vision: Vision's API has no CORS);
+// the picture is Vision's MJPEG stream, loaded straight into the <img>.
+const CAM_KEY = "eve-cam";
+const cam = { on: false, last: "" };
+try { const c = JSON.parse(localStorage.getItem(CAM_KEY) || "{}"); $("cHost").value = c.host || ""; $("cUser").value = c.user || ""; } catch {}
+const camHost = () => $("cHost").value.trim() || $("cHost").placeholder;
+
+async function visionApi(action) {
+  if (!local.on) throw new Error("the camera needs this page from START_DASHBOARD.bat (local helper)");
+  const r = await fetch("api/vision", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ host: camHost(), user: $("cUser").value || "admin", pass: $("cPass").value || "admin", action }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+
+function renderCam(s) {
+  const known = s.present && s.id && s.id !== "unknown";
+  $("camFace").hidden = !s.present;
+  $("camFace").className = "face" + (known ? " known" : "");
+  $("camFace").textContent = s.present ? `${known ? s.id : "unknown"} ${s.conf ? Math.round(s.conf * 100) + "%" : ""}` : "";
+  $("camInfo").textContent = `${s.present ? `${s.faces} face${s.faces === 1 ? "" : "s"} in view` : "nobody in view"} · ${s.fps == null ? "–" : s.fps.toFixed(1)} fps · `
+    + `${s.people?.length ?? 0} people enrolled · Vision v${s.version || "?"}`;
+  const who = s.present ? (known ? s.id : "unknown") : "";
+  if (who && who !== cam.last) {
+    const el = $("camSeen");
+    el.textContent = `${now()}  ${who}${s.conf ? " (" + Math.round(s.conf * 100) + "%)" : ""}\n` + el.textContent.slice(0, 3000);
+  }
+  cam.last = who;
+}
+
+async function camStart() {
+  $("btnCam").disabled = true;
+  try {
+    await visionApi("stream_on");
+    const s = await visionApi("status");
+    $("camImg").src = `http://${camHost().replace(/:\d+$/, "")}:${s.stream_port}/stream?t=${encodeURIComponent(s.token)}`;
+    $("camImg").hidden = false;
+    $("camOff").hidden = true;
+    renderCam(s);
+    cam.on = true;
+    camPoll();
+    $("btnCam").textContent = "Stop";
+    try { localStorage.setItem(CAM_KEY, JSON.stringify({ host: $("cHost").value.trim(), user: $("cUser").value })); } catch {}
+  } catch (e) {
+    $("camInfo").textContent = e.message;
+  } finally {
+    $("btnCam").disabled = false;
+  }
+}
+
+// One status request at a time: while it streams, Vision sometimes takes seconds to answer.
+async function camPoll() {
+  while (cam.on) {
+    try { renderCam(await visionApi("status")); } catch (e) { $("camInfo").textContent = e.message; }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+async function camStop() {
+  cam.on = false;
+  $("camImg").src = "";  // closes the stream: Vision serves one viewer at a time
+  $("camImg").hidden = true;
+  $("camOff").hidden = false;
+  $("camFace").hidden = true;
+  $("btnCam").textContent = "Start";
+  try { await visionApi("stream_off"); } catch {}  // preview off again: no JPEG work on Vision
+}
+
+$("btnCam").onclick = () => (cam.on ? camStop() : camStart());
+$("camImg").onerror = () => { if (cam.on) $("camInfo").textContent = "No picture: the stream stopped (Vision restarted or another viewer has it)."; };
 
 // ---------------------------------------------------------------- local helper (START_DASHBOARD.bat)
 const local = { on: false, info: null };

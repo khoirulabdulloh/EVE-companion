@@ -10,9 +10,12 @@ cannot do on its own:
   /firmware/<board>/<file>  the .bin files listed there
   /api/info                 this PC's name, LAN IP (for "Use this PC" as backend) and current WiFi name
   /api/build                POST {"board": "main"|"vision"} runs the PlatformIO build; GET ?from=N reads its log
+  /api/vision               POST {"host", "user", "pass", "action": "status"|"stream_on"|"stream_off"}: the
+                            Vision board's status (who is in view, stream token) or its preview switch
 It listens on 127.0.0.1 only. It never reads saved WiFi passwords.
 """
 import argparse
+import base64
 import json
 import os
 import re
@@ -21,12 +24,19 @@ import socket
 import subprocess
 import sys
 import threading
+import urllib.error
+import urllib.request
 import webbrowser
 from datetime import datetime
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+VISION_ACTIONS = {  # /api/vision action: (Vision route, method)
+    "status": ("/api/status", "GET"),
+    "stream_on": ("/api/stream?on=1", "POST"),
+    "stream_off": ("/api/stream?on=0", "POST"),
+}
 STATIC = os.path.join(ROOT, "dashboard")
 WINDOWS = os.name == "nt"
 # Short PlatformIO folders, as in CLAUDE.md (the OneDrive project path is too long for the toolchain).
@@ -246,6 +256,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if urlparse(self.path).path == "/api/vision":
+            return self._vision()
         if urlparse(self.path).path != "/api/build":
             return self._json({"error": "not found"}, 404)
         try:
@@ -259,6 +271,31 @@ class Handler(SimpleHTTPRequestHandler):
         except ValueError:
             return self._json({"error": "bad request"}, 400)
         return self._json({"started": True})
+
+    def _vision(self):
+        """Asks the Vision board's dashboard server (firmware/vision/src/web.cpp) with its login: its /api
+        routes answer no CORS, so the page cannot ask directly. The camera picture itself the page loads
+        straight from Vision (MJPEG on the stream port, with the token from status)."""
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}")
+        except ValueError:
+            return self._json({"error": "bad request"}, 400)
+        host = str(data.get("host", ""))
+        if not re.fullmatch(r"[\w.-]+(:\d{1,5})?", host):
+            return self._json({"error": "bad Vision address"}, 400)
+        path, method = VISION_ACTIONS.get(data.get("action"), (None, None))
+        if not path:
+            return self._json({"error": "unknown action"}, 400)
+        login = base64.b64encode(f"{data.get('user', '')}:{data.get('pass', '')}".encode()).decode()
+        req = urllib.request.Request(f"http://{host}{path}", method=method, data=b"" if method == "POST" else None,
+                                     headers={"Authorization": "Basic " + login})
+        try:
+            with urllib.request.urlopen(req, timeout=8) as r:  # Vision answers in 0.2 to 4 s while it streams
+                return self._json(json.loads(r.read() or b"{}"))
+        except urllib.error.HTTPError as e:
+            return self._json({"error": "wrong Vision login" if e.code == 401 else f"Vision answered HTTP {e.code}"}, 502)
+        except (OSError, ValueError) as e:
+            return self._json({"error": f"no answer from http://{host}/ ({e})"}, 502)
 
 
 def main():
