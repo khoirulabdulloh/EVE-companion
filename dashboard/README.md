@@ -26,7 +26,7 @@ The sidebar shows the dashboard version (`DASHBOARD_VERSION` in `app.js`). The F
 
 ## Setting up once
 
-1. Start the backend on the PC: `START_DASHBOARD.bat` starts it by itself (or `START_BACKEND.bat`, or `python -m eve_backend` in `backend/`; `tools\install_backend_autostart.ps1` starts it at every logon). It announces itself on the network with mDNS (`_eve._tcp`), and EVE finds it by itself, so there is no IP address to type, even after the PC or network changes.
+1. Start the backend on the PC: `START_DASHBOARD.bat` starts it by itself (or `START_BACKEND.bat`, or `python -m eve_backend` in `backend/`; `INSTALL_AUTOSTART.bat` starts it at every logon; on a new PC start with `SETUP_PC_BARU.bat`). It announces itself on the network with mDNS (`_eve._tcp`), and EVE finds it by itself, so there is no IP address to type, even after the PC or network changes.
 2. In the dashboard, WiFi page: **Kirim ke EVE** in the Status koneksi card adds the PC's own WiFi in one click; or scan, pick the network, password, Save and connect. Repeat once per place (home, office, phone hotspot).
 3. Where the network blocks mDNS (some office and campus WiFi), press **Use this PC** on the WiFi page (local server only) to save this PC's address as the fallback.
 

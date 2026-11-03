@@ -11,7 +11,7 @@ copy ..\.env.example .env   # then fill in OPENAI_API_KEY and EVE_REALTIME_MODEL
 python -m eve_backend
 ```
 
-Other ways to start it (Windows): `START_BACKEND.bat` (this window), `START_DASHBOARD.bat` (starts it hidden when nothing listens on port 8765; log in `backend/logs/backend.log`; Start, Stop and Restart on the dashboard's WiFi page), or at every logon with `powershell -ExecutionPolicy Bypass -File tools\install_backend_autostart.ps1` (Task Scheduler task "EVE Backend", restarts it after a crash; remove with `tools\uninstall_backend_autostart.ps1`).
+Other ways to start it (Windows): `START_BACKEND.bat` (this window), `START_DASHBOARD.bat` (starts it hidden when nothing listens on port 8765; log in `backend/logs/backend.log`; Start, Stop and Restart on the dashboard's WiFi page), or at every logon: double-click `INSTALL_AUTOSTART.bat` once per PC (Task Scheduler task "EVE Backend", restarts it after a crash; runs `tools\install_backend_autostart.ps1`), remove with `UNINSTALL_AUTOSTART.bat`. On a new PC, `SETUP_PC_BARU.bat` checks Python, installs the packages, creates `backend\.env` from `.env.example` (you fill in the key), asks whether to install the autostart and starts the dashboard.
 
 Set `EVE_PROVIDER=echo` to test the audio path without a key: every 3 s of robot audio is played back to the robot. The persona prompt is in `eve_backend/persona.txt`: health is the main topic (WHO guidance, no diagnosis, emergencies go to the local emergency number), everyday small talk is allowed, other topics are declined. The model answers from what it knows; it does not open who.int.
 
