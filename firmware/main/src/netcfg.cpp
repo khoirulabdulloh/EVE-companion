@@ -271,9 +271,15 @@ String connectedSsid() { return WiFi.status() == WL_CONNECTED ? WiFi.SSID() : St
 bool findBackend(String& host, uint16_t& port, bool& viaMdns) {
   static bool mdnsStarted = false;
   if (!mdnsStarted) mdnsStarted = MDNS.begin(kMdnsName);
-  if (mdnsStarted && MDNS.queryService("eve", "tcp") > 0) {
-    host = MDNS.address(0).toString();
-    port = MDNS.port(0);
+  const int found = mdnsStarted ? MDNS.queryService("eve", "tcp") : 0;
+  for (int i = 0; i < found; i++) {
+    // An answer can come without the address and port records (seen with a Windows PC: 0.0.0.0:0);
+    // then ask for the host name's address, and skip the answer if there is still none.
+    IPAddress ip = MDNS.address(i);
+    if (ip == IPAddress(0, 0, 0, 0) && !MDNS.hostname(i).isEmpty()) ip = MDNS.queryHost(MDNS.hostname(i));
+    if (ip == IPAddress(0, 0, 0, 0)) continue;
+    host = ip.toString();
+    port = MDNS.port(i) ? MDNS.port(i) : current.port;
     viaMdns = true;
     return true;
   }
