@@ -14,7 +14,6 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faces.h"
-#include "link.h"
 #include "mbedtls/base64.h"
 #include "stream.h"
 #include "version.h"
@@ -245,30 +244,6 @@ static esp_err_t ota_handler(httpd_req_t *req) {
   return ESP_OK;
 }
 
-// WiFi link to the Main board, used when the UART link is down (link.h). Main logs in with the dashboard
-// user and password; the handshake is checked here, the messages are handled by link.cpp.
-// ESP-IDF 5.5 does not call the URI handler for the handshake, only the pre/post handshake callbacks.
-static esp_err_t link_login_check(httpd_req_t *req) {
-  char got[128];
-  if (httpd_req_get_hdr_value_str(req, "Authorization", got, sizeof(got)) != ESP_OK || strcmp(got, s_auth) != 0) {
-    ESP_LOGW(TAG, "WiFi link: wrong login, refused");
-    return ESP_FAIL;
-  }
-  return ESP_OK;
-}
-
-static esp_err_t link_opened(httpd_req_t *req) {
-  link_wifi_open(req->handle, httpd_req_to_sockfd(req));
-  return ESP_OK;
-}
-
-static esp_err_t link_handler(httpd_req_t *req) { return link_wifi_frame(req); }
-
-static void on_close(httpd_handle_t, int fd) {
-  link_wifi_closed(fd);
-  close(fd);
-}
-
 static void add(httpd_handle_t h, const char *uri, httpd_method_t method, esp_err_t (*fn)(httpd_req_t *)) {
   httpd_uri_t u = {};
   u.uri = uri;
@@ -289,7 +264,6 @@ void web_start() {
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.server_port = WEB_PORT;
   cfg.max_uri_handlers = 12;
-  cfg.close_fn = on_close;
   httpd_handle_t web = nullptr;
   if (httpd_start(&web, &cfg) != ESP_OK) {
     ESP_LOGE(TAG, "dashboard server failed to start");
@@ -303,15 +277,6 @@ void web_start() {
   add(web, "/api/stream", HTTP_POST, stream_toggle_handler);
   add(web, "/api/ota", HTTP_POST, ota_handler);
   add(web, "/api/ota", HTTP_OPTIONS, ota_preflight_handler);
-  httpd_uri_t link = {};
-  link.uri = "/link";
-  link.method = HTTP_GET;
-  link.handler = link_handler;
-  link.is_websocket = true;
-  link.ws_pre_handshake_cb = link_login_check;
-  link.ws_post_handshake_cb = link_opened;
-  httpd_register_uri_handler(web, &link);
-
   httpd_config_t scfg = HTTPD_DEFAULT_CONFIG();
   scfg.server_port = STREAM_PORT;
   scfg.ctrl_port = cfg.ctrl_port + 1;

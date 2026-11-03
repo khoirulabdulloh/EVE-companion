@@ -137,6 +137,9 @@ void wifi_start() {
     ESP_LOGI(TAG, "no WiFi saved: access point %s, dashboard: http://192.168.4.1/", AP_SSID);
   }
   ESP_ERROR_CHECK(esp_wifi_start());
+  // No modem sleep: with it the AP holds every packet to this board until the next beacon (ping 150-370 ms),
+  // which cut the camera preview to under 1 fps and slows the link to Main.
+  esp_wifi_set_ps(WIFI_PS_NONE);
   // eve-vision.local, and the service Main looks for when the UART link is down.
   if (mdns_init() == ESP_OK) {
     mdns_hostname_set(MDNS_NAME);

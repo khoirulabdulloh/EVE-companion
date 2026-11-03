@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 #include <WiFi.h>
+#include <lwip/sockets.h>
 
 #include "console.h"
 #include "netcfg.h"
@@ -85,6 +86,18 @@ void handleLine(const String& l, Via from) {
   if (!event || verbose) Console.printf("vision: %s\n", l.c_str());
 }
 
+// One line to the TCP client without blocking: WiFiClient::write waits up to 10 s per call when the
+// socket is not writable, which stalls the whole loop. A line that does not fit in the send buffer means
+// Vision stopped reading, so the client is dropped instead.
+void dropClient(const char* why);
+void tcpWriteLine(const char* json) {
+  if (!client) return;
+  char buf[600];
+  const int len = snprintf(buf, sizeof(buf), "%s\n", json);
+  if (len <= 0 || len >= (int)sizeof(buf)) return;
+  if (::send(client.fd(), buf, len, MSG_DONTWAIT) != len) dropClient("send failed or buffer full");
+}
+
 void dropClient(const char* why) {
   if (!client) return;
   Console.printf("vision: TCP link closed (%s)\n", why);
@@ -107,7 +120,8 @@ void checkHello(const String& l) {
   visionIp = client.remoteIP().toString();
   visionFw = doc["fw"] | "";
   tcpHbMs = millis();
-  client.printf("{\"t\":\"hello\",\"board\":\"main\",\"fw\":\"%s\",\"ok\":true}\n", EVE_FW_VERSION);
+  tcpWriteLine("{\"t\":\"hello\",\"board\":\"main\",\"fw\":\"" EVE_FW_VERSION "\",\"ok\":true}");
+  if (!clientAuthed) return;  // the answer could not be sent
   Console.printf("vision: TCP link up from %s, firmware %s\n", visionIp.c_str(), visionFw.c_str());
 }
 
@@ -161,7 +175,9 @@ void runTcp() {
   }
   if (clientAuthed && now - tcpTxMs >= kTcpHbMs) {
     tcpTxMs = now;
-    client.printf("{\"t\":\"hb\",\"up\":%lu}\n", (unsigned long)(now / 1000));
+    char hb[48];
+    snprintf(hb, sizeof(hb), "{\"t\":\"hb\",\"up\":%lu}", (unsigned long)(now / 1000));
+    tcpWriteLine(hb);
   }
 }
 }  // namespace
@@ -191,8 +207,7 @@ void loop() {
 
 void send(const char* json, bool echo) {
   if (via == Via::Tcp) {
-    client.print(json);
-    client.print('\n');
+    tcpWriteLine(json);
   } else {
     link.print(json);
     link.print('\n');
@@ -202,11 +217,12 @@ void send(const char* json, bool echo) {
 
 void printStatus() {
   const uint32_t now = millis();
-  Console.printf("vision: %s, link %s, %u lines received, last heartbeat %u ms ago (UART), %u ms ago (TCP), "
-                 "TCP client %s, %u TCP sessions, last close: %s (%u s ago), Vision IP %s, firmware %s, events %s\n",
-                 via != Via::None ? "online" : "offline", viaName(via), linesIn, uartHbMs ? now - uartHbMs : 0,
-                 tcpHbMs ? now - tcpHbMs : 0, clientAuthed ? "logged in" : client ? "waiting for hello" : "none",
-                 sessions, dropWhy.isEmpty() ? "never" : dropWhy.c_str(), dropMs ? (now - dropMs) / 1000 : 0,
+  const auto ago = [now](uint32_t ms, uint32_t unit) { return ms ? String((now - ms) / unit) : String("never"); };
+  Console.printf("vision: %s, link %s, %u lines received, last heartbeat UART %s ms, TCP %s ms ago, "
+                 "TCP client %s, %u TCP sessions, last close: %s (%s s ago), Vision IP %s, firmware %s, events %s\n",
+                 via != Via::None ? "online" : "offline", viaName(via), linesIn, ago(uartHbMs, 1).c_str(),
+                 ago(tcpHbMs, 1).c_str(), clientAuthed ? "logged in" : client ? "waiting for hello" : "none",
+                 sessions, dropWhy.isEmpty() ? "never" : dropWhy.c_str(), ago(dropMs, 1000).c_str(),
                  visionIp.isEmpty() ? "unknown" : visionIp.c_str(), visionFw.isEmpty() ? "unknown" : visionFw.c_str(),
                  verbose ? "on" : "off");
 }

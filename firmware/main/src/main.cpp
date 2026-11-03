@@ -15,6 +15,7 @@
 #include <Preferences.h>
 #include <WiFi.h>
 #include <Wire.h>
+#include <esp_task_wdt.h>
 
 #include "audio.h"
 #include "backend.h"
@@ -471,6 +472,7 @@ void displaySlowTest() {
   tft.fillRect(160, 0, 60, 60, ST77XX_BLUE);  // MADCTL is 0 here, so these are panel coordinates
 
   Console.println("slow spi: done, holding 20 s, then restarting");
+  disableLoopWDT();  // this hold is longer than the loop watchdog
   delay(20000);
   ESP.restart();
 }
@@ -561,6 +563,7 @@ void displaySpeedLadder() {
     Console.printf("ladder: second row %d, SPI peripheral %u kHz\n", i + 1, (unsigned)(speeds[i] / 1000));
   }
   Console.println("ladder: done, holding 20 s, then restarting");
+  disableLoopWDT();  // this hold is longer than the loop watchdog
   delay(20000);
   ESP.restart();
 }
@@ -594,6 +597,7 @@ void displayClkDinTest() {
                   timing[i][1], timing[i][2]);
   }
   Console.println("clk/din: done, holding 20 s, then restarting");
+  disableLoopWDT();  // this hold is longer than the loop watchdog
   delay(20000);
   ESP.restart();
 }
@@ -624,6 +628,7 @@ void displaySpeedSweep() {
     }
   }
   Console.println("speed sweep: done, holding 30 s, then restarting");
+  disableLoopWDT();  // this hold is longer than the loop watchdog
   delay(30000);
   ESP.restart();
 }
@@ -1319,6 +1324,14 @@ void setup() {
   vision::begin();
   loadName();
   backend::begin(runTool, describeRobot, onBackendMessage);
+  // Loop watchdog: loop() stuck for 15 s (longest normal step: the 11 s display test) restarts the board;
+  // #status then shows reset_reason 5-7. The LCD bench tests switch it off for their long holds.
+  esp_task_wdt_config_t wdt = {};
+  wdt.timeout_ms = 15000;
+  wdt.trigger_panic = true;
+  esp_task_wdt_reconfigure(&wdt);
+  enableLoopWDT();
+  Console.printf("Reset reason: %d (1 power on, 3 software, 4 panic, 5-7 watchdog, 9 brownout)\n", (int)esp_reset_reason());
 }
 
 void loop() {

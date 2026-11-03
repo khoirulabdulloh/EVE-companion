@@ -34,8 +34,6 @@ static const char *TAG = "link";
 static const uart_port_t PORT = UART_NUM_1;      // link to the Main board
 static const uart_port_t USB_PORT = UART_NUM_0;  // USB-UART (CH343): same commands for a PC, logs share the line
 static SemaphoreHandle_t s_tx_lock;
-static httpd_handle_t s_ws_server = nullptr;  // WiFi link to Main (/link), one connection at a time
-static int s_ws_fd = -1;                      // its socket, -1 = none; changed with s_tx_lock held
 static int s_tcp_fd = -1;  // TCP link to Main's link server, -1 = none; changed with s_tx_lock held
 static int s_tcp_sessions = 0;           // sessions Main accepted since boot
 static const char *s_tcp_last = "never";  // why the last session ended
@@ -43,20 +41,11 @@ static const char *s_tcp_last = "never";  // why the last session ended
 static uint32_t nvs_ip(const char *key);
 static bool set_manual_main_ip(const char *ip);
 
-enum Chan { CH_USB, CH_MAIN, CH_WIFI, CH_TCP };  // where a command came from, so the answer goes back there
+enum Chan { CH_USB, CH_MAIN, CH_TCP };  // where a command came from, so the answer goes back there
 
 static void send_to(Chan ch, const char *json) {
   xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-  if (ch == CH_WIFI) {
-    if (s_ws_fd >= 0) {
-      httpd_ws_frame_t f = {};
-      f.final = true;
-      f.type = HTTPD_WS_TYPE_TEXT;
-      f.payload = (uint8_t *)json;
-      f.len = strlen(json);
-      if (httpd_ws_send_frame_async(s_ws_server, s_ws_fd, &f) != ESP_OK) s_ws_fd = -1;
-    }
-  } else if (ch == CH_TCP) {
+  if (ch == CH_TCP) {
     // A failed send closes nothing here: the TCP task sees the dead socket and reconnects.
     if (s_tcp_fd >= 0 && send(s_tcp_fd, json, strlen(json), 0) >= 0) send(s_tcp_fd, "\n", 1, 0);
   } else {
@@ -67,10 +56,9 @@ static void send_to(Chan ch, const char *json) {
   xSemaphoreGive(s_tx_lock);
 }
 
-// Events and heartbeats go to Main on every link; Main ignores the WiFi copies while UART works.
+// Events and heartbeats go to Main on both links; Main ignores the TCP copy while UART works.
 static void send_line(const char *json) {
   send_to(CH_MAIN, json);
-  send_to(CH_WIFI, json);
   send_to(CH_TCP, json);
 }
 
@@ -146,7 +134,7 @@ static void handle_line(Chan from, const char *line) {
     cJSON_AddNumberToObject(out, "fps", v.fps);
     cJSON_AddBoolToObject(out, "stream", stream_enabled());
     cJSON_AddNumberToObject(out, "link_sessions", s_tcp_sessions);
-    cJSON_AddStringToObject(out, "link_last", s_tcp_last);
+    cJSON_AddStringToObject(out, "link_last", s_tcp_fd >= 0 ? "connected" : s_tcp_last);
     cJSON_AddBoolToObject(out, "main_ip_manual", nvs_ip("manual") != 0);
     cJSON_AddStringToObject(out, "enroll", faces_enroll_message().c_str());
     cJSON *people = cJSON_AddArrayToObject(out, "people");
@@ -308,7 +296,7 @@ static bool run_session(int s, uint32_t ip) {
   int64_t last_rx = esp_timer_get_time();
   char line[256];
   size_t len = 0;
-  s_tcp_last = sent ? "?" : "send failed";
+  if (!sent) s_tcp_last = "send failed";
   while (sent) {
     const int n = recv(s, buf, sizeof(buf), 0);
     const int64_t now = esp_timer_get_time();
@@ -371,48 +359,6 @@ static void tcp_task(void *) {
     vTaskDelay(pdMS_TO_TICKS(backoff_ms));
     if (backoff_ms < 16000) backoff_ms *= 2;
   }
-}
-
-void link_wifi_open(httpd_handle_t server, int fd) {
-  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-  s_ws_server = server;
-  s_ws_fd = fd;  // a new Main connection replaces an old one
-  xSemaphoreGive(s_tx_lock);
-  ESP_LOGI(TAG, "Main connected over WiFi (socket %d)", fd);
-}
-
-void link_wifi_closed(int fd) {
-  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-  const bool was = s_ws_fd == fd;
-  if (was) s_ws_fd = -1;
-  xSemaphoreGive(s_tx_lock);
-  if (was) ESP_LOGI(TAG, "Main left the WiFi link");
-}
-
-// One WebSocket message from Main: one or more command lines.
-esp_err_t link_wifi_frame(httpd_req_t *req) {
-  httpd_ws_frame_t f = {};
-  if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK || f.len > 1024) return ESP_FAIL;  // ESP_FAIL closes it
-  char *buf = (char *)malloc(f.len + 1);
-  if (!buf) return ESP_FAIL;
-  f.payload = (uint8_t *)buf;
-  if (f.len && httpd_ws_recv_frame(req, &f, f.len) != ESP_OK) {
-    free(buf);
-    return ESP_FAIL;
-  }
-  buf[f.len] = 0;
-  if (f.type == HTTPD_WS_TYPE_TEXT) {
-    char *save = nullptr;
-    for (char *line = strtok_r(buf, "\r\n", &save); line; line = strtok_r(nullptr, "\r\n", &save)) {
-      if (strlen(line) >= 256) {
-        send_to(CH_WIFI, "{\"t\":\"err\",\"msg\":\"line too long\"}");
-      } else if (line[0] == '{') {
-        handle_line(CH_WIFI, line);
-      }
-    }
-  }
-  free(buf);
-  return ESP_OK;
 }
 
 void link_init() {

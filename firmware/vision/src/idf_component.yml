@@ -3,6 +3,6 @@ dependencies:
   espressif/esp32-camera: "~2.1.8"
   # Pulls in espressif/human_face_detect and espressif/esp-dl.
   espressif/human_face_recognition: "~0.3.2"
-  # eve-vision.local and the _evevision._tcp service, so Main finds the board for the WiFi link.
+  # eve-vision.local, and the mDNS lookup of Main's link server (_evelink._tcp).
   espressif/mdns: "^1.4.0"
   # usb_device_uvc is vendored in components/ (patched for PlatformIO).
