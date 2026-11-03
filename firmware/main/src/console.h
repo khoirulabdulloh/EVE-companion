@@ -16,8 +16,9 @@ extern ConsoleMirror Console;
 namespace console {
 constexpr uint16_t kPort = 81;
 using LineHandler = void (*)(String line);
-// Starts the WebSocket server once WiFi is up, sends queued output, and hands each line a client sends
-// to onLine (like a line typed on the serial port). Call from loop().
-void loop(LineHandler onLine);
+using DataHandler = void (*)(const uint8_t* data, size_t size);
+// Starts the WebSocket server once WiFi is up, sends queued output, hands each line a client sends to
+// onLine (like a line typed on the serial port) and each binary message to onData. Call from loop().
+void loop(LineHandler onLine, DataHandler onData);
 int clients();
 }  // namespace console

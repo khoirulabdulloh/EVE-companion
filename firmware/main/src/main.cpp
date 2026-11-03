@@ -22,6 +22,7 @@
 #include "eyes.h"
 #include "leds.h"
 #include "netcfg.h"
+#include "ota.h"
 #include "pins.h"
 #include "sensors.h"
 #include "servos.h"
@@ -916,6 +917,8 @@ void runDashboardCommand(String cmd) {
       doc["error"] = "PCA9685 not found at 0x40 (check I2C wiring and power)";
     }
     printJsonLine("@head ", doc);
+  } else if (cmd.startsWith("ota ")) {
+    ota::runCommand(cmd.substring(4));
   } else if (cmd.startsWith("wifi ") || cmd.startsWith("backend ")) {
     runNetworkCommand(cmd);
   } else if (cmd == "name" || cmd.startsWith("name ")) {
@@ -1147,7 +1150,8 @@ void setup() {
 
 void loop() {
   if (Serial.available()) handleSerial();
-  console::loop(handleLine);
+  console::loop(handleLine, ota::write);
+  if (ota::active() && console::clients() == 0) ota::abort("dashboard disconnected");
   backend::loop();
   vision::loop();
   if (vision::faceIsNew()) onFace(vision::face());

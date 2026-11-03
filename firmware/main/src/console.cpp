@@ -16,6 +16,7 @@ volatile int clientCount = 0;
 SemaphoreHandle_t lock = nullptr;  // write() can run in any task, the server only in loop()
 String pending;
 console::LineHandler handler = nullptr;
+console::DataHandler dataHandler = nullptr;
 
 void queue(const uint8_t* data, size_t size) {
   if (clientCount == 0 || lock == nullptr) return;
@@ -49,6 +50,9 @@ void onEvent(uint8_t num, WStype_t type, uint8_t* payload, size_t length) {
       }
       break;
     }
+    case WStype_BIN:
+      dataHandler(payload, length);
+      break;
     default:
       break;
   }
@@ -63,11 +67,12 @@ size_t ConsoleMirror::write(const uint8_t* data, size_t size) {
 }
 
 namespace console {
-void loop(LineHandler onLine) {
+void loop(LineHandler onLine, DataHandler onData) {
   if (!started) {
     if (WiFi.status() != WL_CONNECTED) return;
     lock = xSemaphoreCreateMutex();
     handler = onLine;
+    dataHandler = onData;
     server.onEvent(onEvent);
     server.enableHeartbeat(15000, 3000, 2);  // drop a dashboard that went away without closing
     server.begin();

@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.4.0";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.4.1";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -241,6 +241,7 @@ function onJson(tag, d) {
   else if (tag === "scan") renderScan(d);
   else if (tag === "head") renderHead(d);
   else if (tag === "test") renderTest(d);
+  else if (tag === "ota") onOta(d);
   else if (tag === "name") renderName(d);
   else if (tag === "profile") renderProfile(d);
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
@@ -703,11 +704,68 @@ async function collectImages() {
   return out;
 }
 
+// ---------------------------------------------------------------- update over WiFi (firmware/main/src/ota.h)
+const OTA_CHUNK = 8192;  // under the firmware's WebSocket message limit
+let otaWaiting = null;   // resolves with the next @ota answer
+function otaAnswer() {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { otaWaiting = null; reject(new Error("no answer from EVE")); }, 15000);
+    otaWaiting = (d) => { clearTimeout(timer); resolve(d); };
+  });
+}
+function onOta(d) {
+  const w = otaWaiting;
+  otaWaiting = null;
+  if (w) w(d);
+}
+
+async function otaFlash(images) {
+  if (!net.ws) throw new Error("connect EVE via WiFi first (box at the top)");
+  // Only the app goes over WiFi; bootloader and partition table need USB.
+  const app = images.find((f) => f.offset === 0x10000)?.data;
+  if (!app) throw new Error("no app image at 0x10000 (firmware.bin); a merged image at 0x0 only works over USB");
+  if (app[0] !== 0xE9) throw new Error("this is not an ESP32 app image");
+  let a;
+  await send(`#ota begin {"size":${app.length}}`);
+  a = await otaAnswer();
+  if (!a.ready) throw new Error(a.error || "EVE refused the update");
+  for (let pos = 0; pos < app.length; pos += OTA_CHUNK) {
+    net.ws.send(app.subarray(pos, pos + OTA_CHUNK));
+    a = await otaAnswer();  // one at a time: EVE writes flash slower than WiFi delivers
+    if (a.ok === false) throw new Error(a.error);
+    $("fProg").style.width = (100 * a.got / app.length).toFixed(1) + "%";
+  }
+  await send("#ota end");
+  a = await otaAnswer();
+  if (!a.ok) throw new Error(a.error || "update not accepted");
+}
+
 $("btnFlash").onclick = async () => {
-  if (!("serial" in navigator)) return alert("Flashing needs Chrome or Edge on a PC.");
   const board = BOARDS.find((x) => x.id === $("fBoard").value);
+  const overWifi = $("fVia").value === "wifi";
+  if (overWifi && board.id !== "main") return alert("Over WiFi only the Main board can be updated.");
+  if (!overWifi && !("serial" in navigator)) return alert("Flashing over USB needs Chrome or Edge on a PC.");
   let images;
   try { images = await collectImages(); } catch (e) { return alert(e.message); }
+  if (overWifi) {
+    $("btnFlash").disabled = true;
+    $("fLog").textContent = "";
+    $("fProg").style.width = "0";
+    $("fState").textContent = "sending over WiFi…";
+    try {
+      await otaFlash(images);
+      $("fProg").style.width = "100%";
+      $("fState").textContent = "done: EVE restarts into the new firmware; press Connect via WiFi again in about 15 s";
+      flog("update over WiFi done");
+    } catch (e) {
+      try { await send("#ota abort"); } catch {}
+      $("fState").textContent = "failed: " + e.message;
+      flog("ERROR: " + e.message);
+    } finally {
+      $("btnFlash").disabled = false;
+    }
+    return;
+  }
   if ($("fErase").checked && !confirm("Erase the whole flash first? Saved WiFi and stored data are lost.")) return;
   $("btnFlash").disabled = true;
   $("fLog").textContent = "";
