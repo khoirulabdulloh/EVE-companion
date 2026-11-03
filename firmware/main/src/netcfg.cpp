@@ -320,9 +320,19 @@ bool setBackend(String host, uint16_t port) {
 
 void printScan() {
   if (WiFi.getMode() == WIFI_OFF) WiFi.mode(WIFI_STA);
-  const int n = WiFi.scanNetworks();
+  int n = WiFi.scanNetworks();
+  if (n < 0 && WiFi.status() != WL_CONNECTED) {
+    // The ESP32 does not scan while it is joining a network (ESP_ERR_WIFI_STATE), and on the C5 a
+    // disconnect does not end the join: restart the WiFi driver, scan, then join again.
+    WiFi.mode(WIFI_OFF);
+    delay(100);
+    WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
+    n = WiFi.scanNetworks();
+    if (connectStartMs != 0) beginAttempt();
+  }
   if (n < 0) {
-    Serial.println("@scan {\"error\":\"scan failed, try again\"}");
+    Serial.printf("@scan {\"error\":\"scan failed (code %d), try again\"}\n", n);
     return;
   }
   JsonDocument doc;

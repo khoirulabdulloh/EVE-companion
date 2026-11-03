@@ -7,6 +7,8 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
+const DASHBOARD_VERSION = "0.2.0";  // bump when the dashboard changes
+$("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
 const THEME_KEY = "eve-theme";
@@ -94,6 +96,7 @@ async function openPort(port) {
   setTimeout(() => { send("#status"); send("#net"); }, 300);
   // Firmware from before the dashboard treats "#status" as a message to EVE and never answers.
   state.status = null;
+  state.vision.online = false;
   setTimeout(() => { if (serial.port && !state.status) $("oldFw").hidden = false; }, 8000);
 }
 
@@ -179,11 +182,15 @@ function renderStatus(d) {
   $("tUp").textContent = fmtUptime(d.uptime_s);
   $("tChip").textContent = d.chip || "–";
   $("tHeap").textContent = d.heap ? Math.round(d.heap / 1024) + " KB" : "–";
-  $("tFw").textContent = "firmware " + (d.fw || "–");
+  $("tFw").textContent = d.version ? `firmware v${d.version} (${d.fw})` : "firmware " + (d.fw || "–") + " (no version: older build)";
   $("tBackend").textContent = d.backend ? (d.conversation ? "talking" : "connected") : "offline";
   $("tBackendAddr").textContent = d.backend_addr || "not found yet";
   pill("pBackend", d.backend ? "ok" : d.backend_addr ? "warn" : "bad", d.backend ? (d.conversation ? "in conversation" : "connected") : d.backend_addr ? "connecting" : "not found");
-  pill("pVision", d.vision ? "ok" : "bad", d.vision ? "online" : "offline");
+  // Ask Vision for its version once each time it comes online (the answer arrives as a "vision: {...}" line).
+  if (d.vision && !state.vision.online) send(JSON.stringify({ cmd: "status" }));
+  state.vision.online = d.vision;
+  const vv = state.vision.version ? ", v" + state.vision.version : "";
+  pill("pVision", d.vision ? "ok" : "bad", d.vision ? "online" + vv : "offline");
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
   $("backendNow").innerHTML = d.backend_addr
@@ -286,7 +293,12 @@ $("btnForget").onclick = () => {
 };
 
 function onVision(d) {
-  if (d.t === "wifi") {
+  if (d.t === "status") {
+    state.vision.version = d.version || "";  // empty: Vision firmware from before the version number
+    $("visionVer").textContent = d.version ? ", firmware v" + d.version : ", firmware without version";
+    if (state.vision.online) pill("pVision", "ok", "online" + (d.version ? ", v" + d.version : ""));
+    showBoardFirmware();
+  } else if (d.t === "wifi") {
     state.vision.wifi = d;
     $("visionInfo").innerHTML = d.ip
       ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
@@ -451,7 +463,9 @@ function showBoardFirmware() {
     $("fManifest").innerHTML = `No firmware for this board yet${b?.error ? ": " + esc(b.error) : ""}.` + (local.on ? " Press Build on this PC." : "");
     return;
   }
-  $("fManifest").innerHTML = `<b>${esc(b.env)}</b>, built ${esc(b.built || "?")} <span class="badge">${esc(manifest.source || "")}</span>` +
+  const installed = b.id === "main" ? state.status?.version : state.vision.version;
+  $("fManifest").innerHTML = `<b>${esc(b.env)}</b>${b.version ? " v" + esc(b.version) : ""}, built ${esc(b.built || "?")} <span class="badge">${esc(manifest.source || "")}</span>` +
+    (installed ? ` <span class="small muted">board has v${esc(installed)}</span>` : "") +
     `<table style="margin-top:6px">${b.files.map((f) => `<tr><td class="small">${esc(f.name)}</td><td class="small">0x${f.offset.toString(16)}</td><td class="small">${f.size ? Math.round(f.size / 1024) + " KB" : ""}</td></tr>`).join("")}</table>`;
 }
 $("fBoard").onchange = () => {

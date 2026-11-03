@@ -89,6 +89,13 @@ def board_files(board_id):
     return build, files
 
 
+def firmware_version(build):
+    """EVE_FW_VERSION / EVE_VISION_VERSION as compiled into the boot line text of firmware.bin, or None."""
+    with open(os.path.join(build, "firmware.bin"), "rb") as f:
+        m = re.search(rb"EVE (?:Main|Vision) boot \| firmware ([0-9A-Za-z.\-]+)", f.read())
+    return m.group(1).decode() if m else None
+
+
 def manifest():
     boards = []
     for board_id, b in BOARDS.items():
@@ -99,6 +106,9 @@ def manifest():
         else:
             built = datetime.fromtimestamp(os.path.getmtime(os.path.join(build, "firmware.bin")))
             entry["built"] = built.strftime("%Y-%m-%d %H:%M")
+            version = firmware_version(build)
+            if version:
+                entry["version"] = version
             entry["files"] = [{"name": n, "offset": o, "size": os.path.getsize(p), "url": f"{board_id}/{n}"} for n, o, p in files]
         boards.append(entry)
     return {"source": "this PC", "boards": boards}

@@ -119,6 +119,7 @@ canvas.spark{width:100%;height:60px;display:block}
     <div class="side-foot">
       <div id="hostInfo">Chrome or Edge (Web Serial).</div>
       <div><a href="https://github.com/SkillsHUB-Electronics/EVE-companion" target="_blank" rel="noopener">GitHub repo</a></div>
+      <div id="dashVer"></div>
     </div>
   </aside>
   <main>
@@ -171,7 +172,7 @@ canvas.spark{width:100%;height:60px;display:block}
           <h2 style="margin-top:18px">Display tests <small>block the eyes while they run; some restart the board</small></h2>
           <div class="row"><button class="btn sm" data-cmd="d">d colours</button><button class="btn sm" data-cmd="b">b soft SPI</button><button class="btn sm" data-cmd="p">p pin blink</button><button class="btn sm" data-cmd="k">k SPI activity</button><button class="btn sm" data-cmd="x">x slow</button><button class="btn sm" data-cmd="y">y ladder</button><button class="btn sm" data-cmd="q">q CLK/DIN</button><button class="btn sm" data-cmd="z">z sweep</button></div>
         </div>
-        <div class="card"><h2>Vision board <small>through the Main link</small></h2>
+        <div class="card"><h2>Vision board <small>through the Main link<span id="visionVer"></span></small></h2>
           <div class="row"><button class="btn sm" data-vision='{"cmd":"status"}'>Status</button><button class="btn sm" data-vision='{"cmd":"list"}'>People</button><button class="btn sm" data-vision='{"cmd":"wifi_list"}'>WiFi</button><button class="btn sm" data-vision='{"cmd":"stream","on":true}'>Preview on</button><button class="btn sm" data-vision='{"cmd":"stream","on":false}'>Preview off</button></div>
           <label class="f" style="margin-top:12px">Name (letters, digits, _ -)<input type="text" id="visName" placeholder="e.g. khoirul"></label>
           <div class="row" style="margin-top:8px"><button class="btn sm primary" id="btnEnroll">Enroll one sample</button><button class="btn sm danger" id="btnForget">Forget</button></div>

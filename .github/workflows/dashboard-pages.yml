@@ -47,11 +47,12 @@ jobs:
           cp $B/bootloader.bin $B/partitions.bin $B/firmware.bin site/firmware/main/
           cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin site/firmware/main/
           python3 - <<'PY'
-          import json, os, datetime
+          import json, os, datetime, re
           d = "site/firmware/main"
+          version = re.search(r'EVE_FW_VERSION "([^"]+)"', open("firmware/main/src/version.h").read()).group(1)
           files = [("bootloader.bin", 0x2000), ("partitions.bin", 0x8000), ("boot_app0.bin", 0xE000), ("firmware.bin", 0x10000)]
           m = {"source": "GitHub build " + os.environ["GITHUB_SHA"][:7], "boards": [
-              {"id": "main", "env": "eve_c5", "built": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
+              {"id": "main", "env": "eve_c5", "version": version, "built": datetime.datetime.utcnow().strftime("%Y-%m-%d %H:%M UTC"),
                "files": [{"name": n, "offset": o, "size": os.path.getsize(f"{d}/{n}"), "url": f"main/{n}"} for n, o in files]},
               {"id": "vision", "env": "eve_vision", "error": "built on a PC only (START_DASHBOARD.bat)"}]}
           json.dump(m, open("site/firmware/manifest.json", "w"), indent=1)

@@ -21,6 +21,7 @@
 #include "pins.h"
 #include "sensors.h"
 #include "servos.h"
+#include "version.h"
 #include "vision_link.h"
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
 #include "expressions.h"
@@ -558,6 +559,7 @@ void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
     JsonDocument doc;
+    doc["version"] = EVE_FW_VERSION;
     doc["fw"] = __DATE__ " " __TIME__;
     doc["chip"] = ESP.getChipModel();
     doc["uptime_s"] = millis() / 1000;
@@ -593,6 +595,7 @@ void runDashboardCommand(String cmd) {
 
 void printHelp() {
   const auto onOff = [](bool on) { return on ? "on" : "off"; };
+  Serial.println("EVE Main firmware " EVE_FW_VERSION " (" __DATE__ " " __TIME__ ")");
   Serial.println("Commands (letter + Enter); any longer line is a message to EVE:");
   Serial.println("  c  start/end a conversation (also touch pad 1)");
   Serial.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
@@ -774,7 +777,7 @@ void describeRobot(JsonObject hello) {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.printf("EVE Main boot | chip: %s\n", ESP.getChipModel());
+  Serial.printf("EVE Main boot | firmware " EVE_FW_VERSION " | chip: %s\n", ESP.getChipModel());
   if (!eyes.begin()) {
     Serial.println("Eyes: frame buffer allocation failed");
   }

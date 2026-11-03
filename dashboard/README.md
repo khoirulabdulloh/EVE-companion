@@ -19,6 +19,8 @@ Then press **Connect EVE Main** and pick the Main board's COM port (CH343 USB-UA
 | Serial | Full serial monitor with send box and log download. Lines the dashboard sends and reads itself (`#...` and `@...`) are hidden unless ticked. |
 | Flash | Flash the Main board (ESP32-C5) or the Vision board (ESP32-S3) with esptool-js: built firmware, or your own `.bin` files with offsets. Optional full erase. |
 
+The sidebar shows the dashboard version (`DASHBOARD_VERSION` in `app.js`). The Flash page shows the version of the built firmware next to the version the connected board runs (`EVE_FW_VERSION` in `firmware/main/src/version.h`, `EVE_VISION_VERSION` in `firmware/vision/src/version.h`).
+
 ## Setting up once
 
 1. Start the backend on the PC (`python -m eve_backend` in `backend/`). It announces itself on the network with mDNS (`_eve._tcp`), and EVE finds it by itself, so there is no IP address to type, even after the PC or network changes.
@@ -33,7 +35,7 @@ Lines starting with `#` (firmware/main/src/main.cpp, `runDashboardCommand`); eac
 
 | Line | Answer |
 |---|---|
-| `#status` | `@status` uptime, heap, chip, firmware date, backend link and address, Vision online, toggles |
+| `#status` | `@status` uptime, heap, chip, firmware version and date, backend link and address, Vision online, toggles |
 | `#sensors` | `@sensors` same fields as the `read_sensors` tool |
 | `#net` | `@net` saved networks (no passwords), connection, fallback backend address |
 | `#scan` | `@scan` networks in range with signal, security and whether saved |
