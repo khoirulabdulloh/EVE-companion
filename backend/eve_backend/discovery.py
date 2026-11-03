@@ -44,10 +44,11 @@ class Announcer:
         if not addresses:
             log.warning("no network address found: no mDNS announcement")
             return
-        host = socket.gethostname().split(".")[0] or "pc"
+        # Lower case, no spaces: the robot's mDNS client did not match the address records otherwise.
+        host = (socket.gethostname().split(".")[0] or "pc").lower()
         self._info = ServiceInfo(
             SERVICE_TYPE,
-            f"EVE backend on {host}.{SERVICE_TYPE}",
+            f"eve-backend-{host}.{SERVICE_TYPE}",
             addresses=[socket.inet_aton(ip) for ip in addresses],
             port=self._port,
             server=f"eve-backend-{host}.local.",
