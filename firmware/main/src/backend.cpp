@@ -81,6 +81,13 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
     case WStype_CONNECTED: {
       connected = true;
       if (backend::verbose) Serial.println("backend: connected");
+      // Keep the address mDNS found as the saved one, so an old network's address does not stay the fallback
+      // where mDNS is blocked.
+      if (strcmp(wsVia, "mdns") == 0 &&
+          (wsHost != netcfg::settings().host || wsPort != netcfg::settings().port)) {
+        netcfg::setBackend(wsHost, wsPort);
+        Serial.printf("backend: saved %s:%u as the backend address\n", wsHost.c_str(), wsPort);
+      }
       JsonDocument hello;
       hello["t"] = "hello";
       if (helloHandler) helloHandler(hello.as<JsonObject>());

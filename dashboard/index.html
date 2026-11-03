@@ -218,6 +218,21 @@ canvas.spark{width:100%;height:60px;display:block}
           <div class="row" style="margin-top:10px"><button class="btn sm primary" id="btnBackendSave">Save</button><button class="btn sm" id="btnBackendHere" hidden>Use this PC</button></div>
         </div>
       </div>
+      <div class="card" style="margin-top:16px" lang="id"><h2>Langkah konek ke WiFi baru</h2>
+        <ol class="small" style="margin:0;padding-left:20px;line-height:1.7">
+          <li>Sambungkan laptop (PC backend) ke WiFi baru yang sama dengan yang akan dipakai EVE.</li>
+          <li>Jalankan backend: <code>cd backend</code> lalu <code>python -m eve_backend</code>. Backend sudah jalan? Biarkan saja: dalam 10 detik ia mengumumkan alamat barunya sendiri (log: <i>network address changed</i>).</li>
+          <li>Colok EVE lewat USB, buka dashboard ini (<code>START_DASHBOARD.bat</code>) dan klik Connect.</li>
+          <li>Di kartu <b>Add a WiFi network</b>: klik <b>Scan networks</b>, pilih WiFi baru, isi password (untuk WiFi kantor/kampus juga username), lalu <b>Save and connect</b>. EVE menyimpan WiFi, mengirimnya ke board Vision, lalu restart. Kalau Vision tidak ikut, klik <b>Send all to Vision</b>.</li>
+          <li>Tunggu sekitar 30 detik. Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
+          <li>Kalau gagal:
+            <ul style="padding-left:18px">
+              <li>Cek apakah laptop dan EVE ada di WiFi yang sama (IP awalannya sama, mis. 10.233.130.x). WiFi tamu atau hotspot dengan <i>client isolation</i> tidak bisa dipakai.</li>
+              <li>Windows harus mengizinkan Python: jadikan jaringan <b>Private</b> (Settings → Network &amp; internet → WiFi → properti jaringan), atau izinkan Python di firewall untuk TCP 8765 dan UDP 5353 (mDNS).</li>
+              <li>Jaringan memblokir mDNS (sering di kantor/kampus): isi <b>Saved backend address</b> dengan IP laptop (atau klik <b>Use this PC</b>) lalu <b>Save</b>. Log backend menulis IP ini saat start (<i>EVE connects to ws://…</i>).</li>
+            </ul></li>
+        </ol>
+      </div>
     </div>
     <div class="page" id="page-profile">
       <div class="grid g2">
