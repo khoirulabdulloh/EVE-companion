@@ -169,8 +169,15 @@ canvas.spark{width:100%;height:60px;display:block}
         <div class="card"><h2>Actions</h2>
           <div class="row" style="margin-bottom:10px"><button class="btn primary" data-cmd="c">Start / end conversation</button></div>
           <div class="row"><button class="btn" data-cmd="w">LED ring test</button><button class="btn" data-cmd="t">Tone</button><button class="btn" data-cmd="l">Mic level</button><button class="btn" data-cmd="r">Record + play</button><button class="btn" data-cmd="h">Help</button></div>
+          <div class="note small" style="margin-top:10px" id="actInfo">Results of the tone, mic and record tests show here. They do not run during a conversation.</div>
           <h2 style="margin-top:18px">Display tests <small>block the eyes while they run; some restart the board</small></h2>
           <div class="row"><button class="btn sm" data-cmd="d">d colours</button><button class="btn sm" data-cmd="b">b soft SPI</button><button class="btn sm" data-cmd="p">p pin blink</button><button class="btn sm" data-cmd="k">k SPI activity</button><button class="btn sm" data-cmd="x">x slow</button><button class="btn sm" data-cmd="y">y ladder</button><button class="btn sm" data-cmd="q">q CLK/DIN</button><button class="btn sm" data-cmd="z">z sweep</button></div>
+        </div>
+        <div class="card"><h2>Head servos <small>yaw −45…45°, pitch −25…25°</small></h2>
+          <label class="f">Yaw (left/right) <b id="yawVal">0°</b><input type="range" id="yaw" min="-45" max="45" step="1" value="0"></label>
+          <label class="f" style="margin-top:8px">Pitch (down/up) <b id="pitchVal">0°</b><input type="range" id="pitch" min="-25" max="25" step="1" value="0"></label>
+          <div class="row" style="margin-top:10px"><button class="btn sm" data-head='{"yaw":30}'>Look left</button><button class="btn sm" data-head='{"yaw":-30}'>Look right</button><button class="btn sm" data-head='{"pitch":15}'>Look up</button><button class="btn sm" data-head='{"pitch":-15}'>Look down</button><button class="btn sm primary" data-head="center">Center</button></div>
+          <div class="note small" style="margin-top:10px" id="headInfo">Servos need the 5 V servo rail switched on; PCA9685 at 0x40.</div>
         </div>
         <div class="card"><h2>Vision board <small>through the Main link<span id="visionVer"></span></small></h2>
           <div class="row"><button class="btn sm" data-vision='{"cmd":"status"}'>Status</button><button class="btn sm" data-vision='{"cmd":"list"}'>People</button><button class="btn sm" data-vision='{"cmd":"wifi_list"}'>WiFi</button><button class="btn sm" data-vision='{"cmd":"stream","on":true}'>Preview on</button><button class="btn sm" data-vision='{"cmd":"stream","on":false}'>Preview off</button></div>

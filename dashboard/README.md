@@ -35,6 +35,7 @@ Lines starting with `#` (firmware/main/src/main.cpp, `runDashboardCommand`); eac
 
 | Line | Answer |
 |---|---|
+| `#head {"yaw":deg,"pitch":deg}`, `#head center` | `@head` the new angles (yaw ±45°, pitch ±25°, a value left out stays), or `{"error":...}` without the PCA9685 |
 | `#status` | `@status` uptime, heap, chip, firmware version and date, backend link and address, Vision online, toggles |
 | `#sensors` | `@sensors` same fields as the `read_sensors` tool |
 | `#net` | `@net` saved networks (no passwords), connection, fallback backend address |

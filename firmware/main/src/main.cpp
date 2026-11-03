@@ -43,6 +43,7 @@ uint32_t nextReportMs = 0;
 bool sensorReport = false;  // I2C sensor readings every second, toggled with s
 bool frameReport = false;  // "last frame / free heap" every 5 s, toggled with f
 uint32_t nextSensorMs = 0;
+bool servosFound = false;  // PCA9685 answered at boot
 bool touch1Was = false;
 uint32_t touch2SinceMs = 0;  // 0 = pad 2 not held
 constexpr uint32_t kSetupHoldMs = 5000;
@@ -553,7 +554,7 @@ void runNetworkCommand(const String& cmd) {
   }
 }
 
-// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", plus the
+// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", plus the
 // network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
@@ -586,6 +587,27 @@ void runDashboardCommand(String cmd) {
     netcfg::printScan();
   } else if (cmd == "net") {
     netcfg::printStatus();
+  } else if (cmd == "head center" || cmd.startsWith("head ")) {
+    // "#head {yaw, pitch}" in degrees (left out = keep), "#head center"; same limits as move_head.
+    JsonDocument in;
+    JsonDocument args;
+    if (cmd == "head center") {
+      args["yaw_deg"] = 0;
+      args["pitch_deg"] = 0;
+    } else if (deserializeJson(in, cmd.substring(5))) {
+      Serial.println("@head {\"error\":\"bad JSON\"}");
+      return;
+    } else {
+      if (!in["yaw"].isNull()) args["yaw_deg"] = in["yaw"].as<float>();
+      if (!in["pitch"].isNull()) args["pitch_deg"] = in["pitch"].as<float>();
+    }
+    JsonDocument doc;
+    if (servosFound) {
+      runTool("move_head", args.as<JsonObjectConst>(), doc.to<JsonObject>());
+    } else {
+      doc["error"] = "PCA9685 not found at 0x40 (check I2C wiring and power)";
+    }
+    printJsonLine("@head ", doc);
   } else if (cmd.startsWith("wifi ") || cmd.startsWith("backend ")) {
     runNetworkCommand(cmd);
   } else {
@@ -605,7 +627,7 @@ void printHelp() {
   Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
   Serial.println("  w  LED ring test (red, green, blue, white, chase)");
   Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
-  Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend  web dashboard commands (JSON answers start with @)");
+  Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
   Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
@@ -788,7 +810,8 @@ void setup() {
   Serial.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
-  if (!servos::begin()) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
+  servosFound = servos::begin();
+  if (!servosFound) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
   if (PIN_TOUCH_2 >= 0) pinMode(PIN_TOUCH_2, INPUT);
   leds::fill(0, 0, 0);  // rings can power up lit

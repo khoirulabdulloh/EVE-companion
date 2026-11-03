@@ -7,7 +7,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.2.0";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.2.1";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -164,6 +164,7 @@ function handleLine(line) {
   const v = line.match(/^vision: (\{.*\})$/);
   if (v) { try { onVision(JSON.parse(v[1])); } catch {} }
   if (/^(backend|wifi|setup|vision): /.test(line) && !v) event(line);
+  if (/^(tone|mic|record): |^end the conversation first|^Servos: /.test(line)) $("actInfo").textContent = line;
   if (/^EVE Main boot/.test(line)) { event("EVE Main restarted"); setTimeout(() => { send("#status"); send("#net"); }, 1500); }
   if (/^(Guru Meditation|abort\(\)|Backtrace)/.test(line)) event("crash: " + line);
 }
@@ -173,6 +174,7 @@ function onJson(tag, d) {
   else if (tag === "sensors") renderSensors(d);
   else if (tag === "net") onNet(d);
   else if (tag === "scan") renderScan(d);
+  else if (tag === "head") renderHead(d);
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
 
@@ -291,6 +293,25 @@ $("btnForget").onclick = () => {
   if (!nameOk(n)) return alert("Use 1-31 letters, digits, space, _ or -.");
   if (confirm(`Delete every face sample of "${n}" on the Vision board?`)) send(JSON.stringify({ cmd: "forget", id: n }));
 };
+
+// Head servos: "#head {yaw, pitch}" on slider release and from the buttons, answered with "@head {...}".
+function headSend(arg) { send("#head " + (typeof arg === "string" ? arg : JSON.stringify(arg))); }
+function renderHead(d) {
+  if (d.error) { $("headInfo").textContent = d.error; return; }
+  $("headInfo").textContent = `Head at yaw ${Math.round(d.yaw_deg)}°, pitch ${Math.round(d.pitch_deg)}°.`;
+  for (const [id, v] of [["yaw", d.yaw_deg], ["pitch", d.pitch_deg]]) {
+    $(id).value = Math.round(v);
+    $(id + "Val").textContent = Math.round(v) + "°";
+  }
+}
+for (const id of ["yaw", "pitch"]) {
+  $(id).oninput = () => ($(id + "Val").textContent = $(id).value + "°");
+  $(id).onchange = () => headSend({ [id]: Number($(id).value) });
+}
+document.querySelectorAll("[data-head]").forEach((b) => (b.onclick = () => {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  headSend(b.dataset.head === "center" ? "center" : JSON.parse(b.dataset.head));
+}));
 
 function onVision(d) {
   if (d.t === "status") {
