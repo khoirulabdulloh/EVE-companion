@@ -36,4 +36,8 @@
 
 #define WEB_PORT 80
 #define STREAM_PORT 81
-#define MDNS_NAME "eve-vision"  // eve-vision.local, plus the _evevision._tcp service Main looks for
+#define MDNS_NAME "eve-vision"  // eve-vision.local, plus the _evevision._tcp service
+// TCP link to Main's link server: found by mDNS service _evelink._tcp, else MAIN_MDNS_NAME.local.
+#define MAIN_MDNS_NAME "eve"
+#define MAIN_LINK_PORT 7070
+#define LINK_DROP_MS 5000  // nothing from Main this long: close and reconnect

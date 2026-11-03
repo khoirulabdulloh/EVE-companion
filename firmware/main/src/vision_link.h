@@ -1,8 +1,8 @@
 // Link to the Vision board (protocol: firmware/vision/README.md). Prints what Vision sends, forwards JSON
 // commands typed on the serial monitor, and keeps the latest face.
-// Two transports carry the same JSON lines: UART (preferred), and WiFi as a fallback. When no heartbeat
-// arrives over UART for 3 s, Main opens a WebSocket to Vision (ws://<vision>/link, address from Vision's
-// heartbeat or mDNS eve-vision.local) and uses it until UART heartbeats come back.
+// Two transports carry the same JSON lines: UART (preferred while its heartbeats arrive), and a TCP link
+// over WiFi. Main runs the TCP link server (TCP port 7070, mDNS service _evelink._tcp on eve.local);
+// Vision finds it, connects and logs in with LINK_TOKEN. Main never looks Vision up itself.
 #pragma once
 
 #include <Arduino.h>
@@ -23,7 +23,8 @@ void loop();                   // call every loop iteration
 void send(const char* json, bool echo = true);  // one command line, e.g. {"cmd":"ping"}; echo = print it
 void printStatus();
 bool isOnline();        // heartbeat seen within the last 3 s, over either transport
-const char* linkVia();  // transport in use: "uart", "wifi" or "none"
+const char* linkVia();  // transport in use: "uart", "tcp" or "none"
+const String& ip();     // Vision's WiFi address (TCP link or heartbeat); empty when unknown
 // Sends a command and waits (blocking, running loop()) for an answer line with "t":type.
 bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs);
 const Face& face();  // latest face event

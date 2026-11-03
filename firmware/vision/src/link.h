@@ -1,7 +1,8 @@
 // Link to the Main board: one JSON object per line. Events only; no images ever go over this link.
-// Protocol: firmware/vision/README.md. Two transports carry the same lines: UART1 (115200 8N1), and a
-// WebSocket at ws://<board>/link that Main opens when the UART link is down (WiFi fallback). Events and
-// heartbeats go out on both; Main uses one of them.
+// Protocol: firmware/vision/README.md. The same lines run over UART1 (115200 8N1) and over a TCP link
+// this board opens to Main's link server (port 7070, mDNS _evelink._tcp). The old WebSocket at
+// ws://<board>/link (used by Main 0.7.x and older) still works. Events and heartbeats go out on all of
+// them; Main uses one.
 #pragma once
 
 #include "esp_http_server.h"

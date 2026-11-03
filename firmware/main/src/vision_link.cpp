@@ -2,44 +2,42 @@
 
 #include <Arduino.h>
 #include <ArduinoJson.h>
-#include <WebSocketsClient.h>
 #include <WiFi.h>
 
 #include "console.h"
 #include "netcfg.h"
 #include "pins.h"
+#include "version.h"
 
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif
-// Login for Vision's WiFi link: the Vision dashboard user and password (firmware/vision/src/secrets.h).
-#ifndef VISION_USER
-#define VISION_USER "admin"
-#endif
-#ifndef VISION_PASS
-#define VISION_PASS "admin"
+// Shared token Vision sends in its hello on the TCP link; must match LINK_TOKEN in Vision's secrets.h.
+#ifndef LINK_TOKEN
+#define LINK_TOKEN "eve-link"
 #endif
 
 namespace vision {
 bool verbose = false;
 
 namespace {
-enum class Via { None, Uart, Wifi };
-constexpr uint32_t kOfflineMs = 3000;     // no heartbeat for this long = that transport is down
-constexpr uint32_t kWifiTryMs = 10000;    // no heartbeat over the WebSocket this long: look Vision up again
-constexpr uint32_t kFindEveryMs = 30000;  // mDNS lookups while Vision is not found (each blocks up to 1 s)
-constexpr const char* kVisionMdns = "eve-vision";  // eve-vision.local
-constexpr uint16_t kVisionPort = 80;
+enum class Via { None, Uart, Tcp };
+constexpr uint32_t kOfflineMs = 3000;  // no heartbeat for this long = that transport is down
+constexpr uint32_t kDropMs = 5000;     // TCP client silent this long (or no hello yet): close it
+constexpr uint32_t kTcpHbMs = 1000;    // Main's heartbeat to Vision over TCP
+constexpr uint16_t kLinkPort = 7070;
 HardwareSerial link(1);
-WebSocketsClient ws;
-String line;
+WiFiServer server(kLinkPort);
+WiFiClient client;
+bool serverStarted = false;
+bool clientAuthed = false;  // hello with the right token received
+uint32_t clientRxMs = 0;    // millis() of the last line from the client (or of the connect)
+uint32_t tcpTxMs = 0;
+String line, tcpLine;
 uint32_t uartHbMs = 0;  // millis() of the last heartbeat per transport
-uint32_t wifiHbMs = 0;
-bool wsStarted = false;  // ws.begin() called
-bool wsConnected = false;
-uint32_t wsStartMs = 0;
-uint32_t nextFindMs = 0;
-String visionIp;  // from Vision's heartbeat (either transport) or mDNS
+uint32_t tcpHbMs = 0;
+String visionIp;  // from the TCP link or Vision's heartbeat
+String visionFw;  // from Vision's hello
 Via via = Via::None;
 uint32_t linesIn = 0;
 Face latest;
@@ -49,15 +47,15 @@ uint32_t replies = 0;  // counts those lines
 
 bool fresh(uint32_t ms) { return ms && millis() - ms < kOfflineMs; }
 
-const char* viaName(Via v) { return v == Via::Uart ? "uart" : v == Via::Wifi ? "wifi" : "none"; }
+const char* viaName(Via v) { return v == Via::Uart ? "uart" : v == Via::Tcp ? "tcp" : "none"; }
 
 // Lines are handled the same whichever transport brought them.
 void handleLine(const String& l, Via from) {
-  if (from == Via::Wifi && fresh(uartHbMs)) return;  // UART works: the WiFi copy is a duplicate
-  linesIn++;
   const bool heartbeat = l.indexOf("\"t\":\"hb\"") >= 0;
+  if (heartbeat) (from == Via::Uart ? uartHbMs : tcpHbMs) = millis();
+  if (from == Via::Tcp && fresh(uartHbMs)) return;  // UART works: the TCP copy is a duplicate
+  linesIn++;
   if (heartbeat) {
-    (from == Via::Uart ? uartHbMs : wifiHbMs) = millis();
     const int at = l.indexOf("\"ip\":\"");
     if (at >= 0) {
       const String ip = l.substring(at + 6, l.indexOf('"', at + 6));
@@ -84,81 +82,85 @@ void handleLine(const String& l, Via from) {
   if (!event || verbose) Console.printf("vision: %s\n", l.c_str());
 }
 
-void onWsEvent(WStype_t type, uint8_t* payload, size_t length) {
-  switch (type) {
-    case WStype_CONNECTED:
-      wsConnected = true;
-      Console.printf("vision: WiFi link connected to %s\n", visionIp.c_str());
-      break;
-    case WStype_DISCONNECTED:
-      if (wsConnected) Console.println("vision: WiFi link closed");
-      wsConnected = false;
-      break;
-    case WStype_TEXT: {  // one or more lines
-      String l;
-      for (size_t i = 0; i <= length; i++) {
-        const char c = i < length ? (char)payload[i] : '\n';
-        if (c == '\n') {
-          l.trim();
-          if (!l.isEmpty()) handleLine(l, Via::Wifi);
-          l = "";
-        } else {
-          l += c;
-        }
-      }
-      break;
-    }
-    default:
-      break;
-  }
+void dropClient(const char* why) {
+  if (!client) return;
+  Console.printf("vision: TCP link closed (%s)\n", why);
+  client.stop();
+  clientAuthed = false;
+  tcpHbMs = 0;
 }
 
-void stopWifi() {
-  if (!wsStarted) return;
-  ws.disconnect();
-  wsStarted = false;
-  wsConnected = false;
-  wifiHbMs = 0;
-}
-
-// While no UART heartbeat arrives, keeps a WebSocket open to Vision: its address from the last heartbeat,
-// else mDNS. Closes it once UART heartbeats are back.
-void runWifiFallback() {
-  const uint32_t now = millis();
-  if (fresh(uartHbMs) || now < kOfflineMs || WiFi.status() != WL_CONNECTED) {
-    stopWifi();
+// First line from a new client: {"t":"hello","board":"vision","fw":"0.4.0","ip":"...","token":"..."}.
+void checkHello(const String& l) {
+  JsonDocument doc;
+  if (deserializeJson(doc, l) || strcmp(doc["t"] | "", "hello") != 0 || strcmp(doc["token"] | "", LINK_TOKEN) != 0) {
+    dropClient("no hello or wrong token");
     return;
   }
-  // No heartbeat for a while (never connected, or a half-open socket after Vision reset): start over.
-  const uint32_t lastSign = wifiHbMs > wsStartMs ? wifiHbMs : wsStartMs;
-  if (wsStarted && now - lastSign > kWifiTryMs) {
-    Console.printf("vision: no heartbeat over WiFi from %s, looking Vision up again\n", visionIp.c_str());
-    stopWifi();
-    visionIp = "";
+  clientAuthed = true;
+  visionIp = client.remoteIP().toString();
+  visionFw = doc["fw"] | "";
+  tcpHbMs = millis();
+  client.printf("{\"t\":\"hello\",\"board\":\"main\",\"fw\":\"%s\",\"ok\":true}\n", EVE_FW_VERSION);
+  Console.printf("vision: TCP link up from %s, firmware %s\n", visionIp.c_str(), visionFw.c_str());
+}
+
+// Link server: one Vision client at a time (a new connection replaces the old one). Never blocks and
+// never looks Vision up: Vision finds Main (mDNS or its cached address) and connects.
+void runTcp() {
+  if (WiFi.status() != WL_CONNECTED) {
+    dropClient("WiFi down");
+    return;
   }
-  if (!wsStarted) {
-    if (visionIp.isEmpty()) {
-      if (now < nextFindMs) return;
-      nextFindMs = now + kFindEveryMs;
-      const IPAddress ip = netcfg::findHost(kVisionMdns);
-      if (ip == IPAddress(0, 0, 0, 0)) return;
-      visionIp = ip.toString();
+  if (!serverStarted) {
+    server.begin();
+    server.setNoDelay(true);
+    netcfg::advertise("evelink", "tcp", kLinkPort);
+    serverStarted = true;
+    Console.printf("vision: TCP link server on port %u (_evelink._tcp)\n", kLinkPort);
+  }
+  WiFiClient incoming = server.accept();
+  if (incoming) {
+    if (client) dropClient("replaced by a new connection");
+    client = incoming;
+    client.setNoDelay(true);
+    clientAuthed = false;
+    clientRxMs = millis();
+    tcpLine = "";
+  }
+  if (!client) return;
+  if (!client.connected()) {
+    dropClient("Vision disconnected");
+    return;
+  }
+  for (int n = client.available(); n > 0; n--) {
+    const char c = client.read();
+    if (c == '\n') {
+      tcpLine.trim();
+      if (!tcpLine.isEmpty()) {
+        clientRxMs = millis();
+        if (clientAuthed) handleLine(tcpLine, Via::Tcp);
+        else checkHello(tcpLine);
+      }
+      tcpLine = "";
+      if (!client) return;  // refused by checkHello
+    } else if (tcpLine.length() < 512) {
+      tcpLine += c;
     }
-    ws.begin(visionIp.c_str(), kVisionPort, "/link");
-    ws.setAuthorization(VISION_USER, VISION_PASS);
-    ws.setReconnectInterval(3000);
-    wsStarted = true;
-    wsStartMs = now;
-    Console.printf("vision: no UART heartbeat, trying WiFi ws://%s/link\n", visionIp.c_str());
   }
-  ws.loop();
+  const uint32_t now = millis();
+  if (now - clientRxMs > kDropMs) {
+    dropClient(clientAuthed ? "no heartbeat for 5 s" : "no hello in 5 s");
+    return;
+  }
+  if (clientAuthed && now - tcpTxMs >= kTcpHbMs) {
+    tcpTxMs = now;
+    client.printf("{\"t\":\"hb\",\"up\":%lu}\n", (unsigned long)(now / 1000));
+  }
 }
 }  // namespace
 
-void begin() {
-  link.begin(115200, SERIAL_8N1, PIN_VISION_RX, PIN_VISION_TX);
-  ws.onEvent(onWsEvent);
-}
+void begin() { link.begin(115200, SERIAL_8N1, PIN_VISION_RX, PIN_VISION_TX); }
 
 void loop() {
   while (link.available()) {
@@ -171,19 +173,20 @@ void loop() {
       line += c;
     }
   }
-  runWifiFallback();
-  const Via now = fresh(uartHbMs) ? Via::Uart : wsConnected && fresh(wifiHbMs) ? Via::Wifi : Via::None;
+  runTcp();
+  const Via now = fresh(uartHbMs) ? Via::Uart : clientAuthed && fresh(tcpHbMs) ? Via::Tcp : Via::None;
   if (now != via) {
     if (now == Via::Uart) Console.println("vision: online (UART)");
-    else if (now == Via::Wifi) Console.println("vision: online over WiFi (UART link down)");
+    else if (now == Via::Tcp) Console.println("vision: online over the TCP link (no UART heartbeat)");
     else Console.println("vision: offline (no heartbeat for 3 s)");
     via = now;
   }
 }
 
 void send(const char* json, bool echo) {
-  if (via == Via::Wifi) {
-    ws.sendTXT(json);
+  if (via == Via::Tcp) {
+    client.print(json);
+    client.print('\n');
   } else {
     link.print(json);
     link.print('\n');
@@ -192,13 +195,17 @@ void send(const char* json, bool echo) {
 }
 
 void printStatus() {
-  Console.printf("vision: %s, link %s, %u lines received, last heartbeat %u ms ago (UART), Vision IP %s, events %s\n",
-                via != Via::None ? "online" : "offline", viaName(via), linesIn,
-                uartHbMs ? millis() - uartHbMs : 0, visionIp.isEmpty() ? "unknown" : visionIp.c_str(),
-                verbose ? "on" : "off");
+  const uint32_t now = millis();
+  Console.printf("vision: %s, link %s, %u lines received, last heartbeat %u ms ago (UART), %u ms ago (TCP), "
+                 "TCP client %s, Vision IP %s, firmware %s, events %s\n",
+                 via != Via::None ? "online" : "offline", viaName(via), linesIn, uartHbMs ? now - uartHbMs : 0,
+                 tcpHbMs ? now - tcpHbMs : 0, clientAuthed ? "logged in" : client ? "waiting for hello" : "none",
+                 visionIp.isEmpty() ? "unknown" : visionIp.c_str(), visionFw.isEmpty() ? "unknown" : visionFw.c_str(),
+                 verbose ? "on" : "off");
 }
 bool isOnline() { return via != Via::None; }
 const char* linkVia() { return viaName(via); }
+const String& ip() { return visionIp; }
 
 bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs) {
   const uint32_t before = replies;

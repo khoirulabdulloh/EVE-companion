@@ -14,7 +14,8 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 - **Dashboard:** `http://<board-ip>/`, HTTP basic auth. Shows who is in view, toggles the preview, enrolls samples, deletes one person or everyone.
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
-- **WiFi link (fallback):** when Main gets no heartbeat over UART for 3 s, it opens a WebSocket to `ws://<board>/link` (same dashboard login) and the same JSON lines run over it. Events and heartbeats always go out on UART and, while Main is connected, on the WebSocket too; Main uses the UART copy whenever UART works and closes the WebSocket once UART heartbeats are back. Main finds the board by the `ip` in its heartbeats, else by mDNS (`eve-vision.local`, service `_evevision._tcp`).
+- **WiFi link (TCP, since 0.4.0):** Main (0.8.0+) runs a link server on TCP port 7070, announced by mDNS as `_evelink._tcp` on `eve.local`. This board is the client: it connects to the address of its last good session (kept in NVS), else looks Main up by mDNS (`_evelink._tcp`, then `eve.local`), and reconnects by itself (1 s, doubling up to 16 s). The first line is a hello with a shared token, `{"t":"hello","board":"vision","fw":"0.4.0","ip":"...","token":"..."}` (`LINK_TOKEN` in both boards' `secrets.h`, default `eve-link`); Main answers `{"t":"hello","board":"main","fw":"0.8.0","ok":true}` or closes the socket. After that the same JSON lines as on UART run over it, and both sides send a heartbeat every second (Main's is `{"t":"hb","up":123}`). Main closes the socket after 5 s without a line, this board after 5 s without one from Main. One Vision at a time: a new connection replaces the old one. Events and heartbeats always go out on UART and the TCP link; Main uses the UART copy whenever UART heartbeats arrive, else the TCP one. The token is sent in plain text: keep both boards on a trusted network.
+- **Old WiFi link:** `ws://<board>/link` (dashboard login), used by Main 0.7.x and older, still works. Main 0.8.0 no longer uses it.
 - **Update over WiFi (OTA):** `POST /api/ota` with the app image (`firmware.bin`) as body, dashboard login. It goes to the other app slot; the board answers `{"ok":true,"msg":"app1"}` and restarts into it, or keeps the running one if the image is bad. The dashboard's Flash page does this (Via: WiFi, board Vision). `{"cmd":"status"}` and `/api/status` show the running `slot`.
 
 Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `admin`, password `admin`. WiFi networks added on the Main board from the web dashboard are passed to Vision over the link and stored (up to 5), so Vision joins the same networks; `WIFI_SSID` in `src/secrets.h` is one more network. Copy `src/secrets.example.h` to `src/secrets.h` to set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
@@ -56,7 +57,7 @@ To wipe all enrolled faces from flash completely: `pio pkg exec -p tool-esptoolp
 
 ## UART protocol
 
-UART1, 115200 8N1, 3.3 V (the same lines also run over the WiFi link above). Vision TX = GPIO 42 to Main RX, Vision RX = GPIO 41 from Main TX (pins in `hardware/pinout.md`). One JSON object per line, ending with `\n`.
+UART1, 115200 8N1, 3.3 V (the same lines also run over the TCP link above). Vision TX = GPIO 42 to Main RX, Vision RX = GPIO 41 from Main TX (pins in `hardware/pinout.md`). One JSON object per line, ending with `\n`.
 
 Vision to Main:
 
@@ -65,7 +66,7 @@ Vision to Main:
 | `{"t":"face","id":"ahmed","conf":0.82,"x":0.41,"y":0.58}` | A face is in view, at most every 200 ms. `id` is `"unknown"` below the match threshold. `x`, `y` are the face centre, 0..1 from the top-left of the image. |
 | `{"t":"lost"}` | No face for 1 s. |
 | `{"t":"enrolled","id":"ahmed","ok":true}` | An enrollment sample was stored (or failed). |
-| `{"t":"hb","up":123,"people":3,"stream":false,"ip":"192.168.1.23"}` | Heartbeat, every second. Main treats about 3 s without one as "Vision offline" on that link. `ip` is the board's WiFi address (empty when not on a network), for the WiFi link. |
+| `{"t":"hb","up":123,"people":3,"stream":false,"ip":"192.168.1.23"}` | Heartbeat, every second. Main treats about 3 s without one as "Vision offline" on that link. `ip` is the board's WiFi address (empty when not on a network), shown in Main's status. |
 | `{"t":"ack","cmd":"forget","ok":true}` | Reply to a command. |
 | `{"t":"people","ids":["ahmed","sara"]}` | Reply to `list`. |
 | `{"t":"pong"}` / `{"t":"err","msg":"..."}` | Reply to `ping` / bad input. |

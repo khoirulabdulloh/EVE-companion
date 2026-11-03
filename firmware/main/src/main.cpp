@@ -795,11 +795,11 @@ bool testOne(const String& name, JsonObject r) {
       r["version"] = v["version"] | "";
       r["slot"] = v["slot"] | "";
     }
-    const bool viaWifi = strcmp(vision::linkVia(), "wifi") == 0;
-    detail = ok ? String("answered over ") + (viaWifi ? "WiFi (UART link down)" : "UART") + ", firmware " +
+    const bool viaTcp = strcmp(vision::linkVia(), "tcp") == 0;
+    detail = ok ? String("answered over ") + (viaTcp ? "the TCP link (no UART heartbeat)" : "UART") + ", firmware " +
                       (v["version"] | "without version")
                 : vision::isOnline() ? "online but no status answer in 2 s"
-                                     : "no answer (offline: check the UART wiring, or Vision's WiFi)";
+                                     : "no answer (offline: check the UART wiring, or that Vision is on the same WiFi)";
   } else if (name == "mic" && !audioBusy) {
     float rms;
     int peak;
@@ -992,6 +992,7 @@ void runDashboardCommand(String cmd) {
     doc["conversation"] = backend::inConversation();
     doc["vision"] = vision::isOnline();
     doc["vision_link"] = vision::linkVia();
+    doc["vision_ip"] = vision::ip();
     doc["backend_addr"] = backend::address();
     if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
     doc["wifi_clients"] = console::clients();

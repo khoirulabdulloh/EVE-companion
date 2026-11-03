@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
 
 #include "cJSON.h"
 #include "config.h"
@@ -13,10 +15,20 @@
 #include "faces.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "lwip/sockets.h"
+#include "mdns.h"
+#include "nvs.h"
 #include "stream.h"
 #include "version.h"
 #include "vision.h"
 #include "wifi.h"
+
+#if __has_include("secrets.h")
+#include "secrets.h"
+#endif
+#ifndef LINK_TOKEN
+#define LINK_TOKEN "eve-link"  // must match LINK_TOKEN on Main
+#endif
 
 static const char *TAG = "link";
 static const uart_port_t PORT = UART_NUM_1;      // link to the Main board
@@ -24,8 +36,9 @@ static const uart_port_t USB_PORT = UART_NUM_0;  // USB-UART (CH343): same comma
 static SemaphoreHandle_t s_tx_lock;
 static httpd_handle_t s_ws_server = nullptr;  // WiFi link to Main (/link), one connection at a time
 static int s_ws_fd = -1;                      // its socket, -1 = none; changed with s_tx_lock held
+static int s_tcp_fd = -1;  // TCP link to Main's link server, -1 = none; changed with s_tx_lock held
 
-enum Chan { CH_USB, CH_MAIN, CH_WIFI };  // where a command came from, so the answer goes back there
+enum Chan { CH_USB, CH_MAIN, CH_WIFI, CH_TCP };  // where a command came from, so the answer goes back there
 
 static void send_to(Chan ch, const char *json) {
   xSemaphoreTake(s_tx_lock, portMAX_DELAY);
@@ -38,6 +51,9 @@ static void send_to(Chan ch, const char *json) {
       f.len = strlen(json);
       if (httpd_ws_send_frame_async(s_ws_server, s_ws_fd, &f) != ESP_OK) s_ws_fd = -1;
     }
+  } else if (ch == CH_TCP) {
+    // A failed send closes nothing here: the TCP task sees the dead socket and reconnects.
+    if (s_tcp_fd >= 0 && send(s_tcp_fd, json, strlen(json), 0) >= 0) send(s_tcp_fd, "\n", 1, 0);
   } else {
     const uart_port_t port = ch == CH_USB ? USB_PORT : PORT;
     uart_write_bytes(port, json, strlen(json));
@@ -46,10 +62,11 @@ static void send_to(Chan ch, const char *json) {
   xSemaphoreGive(s_tx_lock);
 }
 
-// Events and heartbeats go to Main on both links; Main ignores the WiFi copy while UART works.
+// Events and heartbeats go to Main on every link; Main ignores the WiFi copies while UART works.
 static void send_line(const char *json) {
   send_to(CH_MAIN, json);
   send_to(CH_WIFI, json);
+  send_to(CH_TCP, json);
 }
 
 // Names are restricted by faces_valid_name(), so they need no JSON escaping.
@@ -182,13 +199,149 @@ static void rx_task(void *arg) {
 
 static void heartbeat_task(void *) {
   for (;;) {
-    // "ip" lets Main reach this board over WiFi later, should the UART link fail.
+    // "ip": this board's WiFi address, shown in Main's status.
     char buf[128];
     snprintf(buf, sizeof(buf), "{\"t\":\"hb\",\"up\":%lld,\"people\":%d,\"stream\":%s,\"ip\":\"%s\"}",
              esp_timer_get_time() / 1000000, (int)faces_list().size(), stream_enabled() ? "true" : "false",
              wifi_ip().c_str());
     send_line(buf);
     vTaskDelay(pdMS_TO_TICKS(HEARTBEAT_MS));
+  }
+}
+
+// ---- TCP link: this board is the client of Main's link server (Main 0.8.0+). Main is found by mDNS
+// (_evelink._tcp, else eve.local) or by the address of the last good session, kept in NVS.
+
+static uint32_t cached_main_ip() {
+  nvs_handle_t h;
+  uint32_t ip = 0;
+  if (nvs_open("link", NVS_READONLY, &h) == ESP_OK) {
+    nvs_get_u32(h, "ip", &ip);
+    nvs_close(h);
+  }
+  return ip;
+}
+
+static void cache_main_ip(uint32_t ip) {
+  nvs_handle_t h;
+  if (cached_main_ip() == ip || nvs_open("link", NVS_READWRITE, &h) != ESP_OK) return;
+  nvs_set_u32(h, "ip", ip);
+  nvs_commit(h);
+  nvs_close(h);
+}
+
+static uint32_t find_main_ip(uint16_t *port) {  // blocks up to about 4 s; 0 = not found
+  uint32_t ip = 0;
+  mdns_result_t *r = nullptr;
+  if (mdns_query_ptr("_evelink", "_tcp", 2000, 1, &r) == ESP_OK && r) {
+    for (mdns_ip_addr_t *a = r->addr; a && !ip; a = a->next) {
+      if (a->addr.type == ESP_IPADDR_TYPE_V4) ip = a->addr.u_addr.ip4.addr;
+    }
+    if (r->port) *port = r->port;
+    mdns_query_results_free(r);
+  }
+  esp_ip4_addr_t a = {};
+  if (!ip && mdns_query_a(MAIN_MDNS_NAME, 2000, &a) == ESP_OK) ip = a.addr;
+  return ip;
+}
+
+static int connect_to(uint32_t ip, uint16_t port) {  // socket, or -1 after about 2 s
+  int s = socket(AF_INET, SOCK_STREAM, IPPROTO_IP);
+  if (s < 0) return -1;
+  sockaddr_in to = {};
+  to.sin_family = AF_INET;
+  to.sin_port = htons(port);
+  to.sin_addr.s_addr = ip;
+  fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) | O_NONBLOCK);
+  if (connect(s, (sockaddr *)&to, sizeof(to)) != 0) {
+    fd_set w;
+    FD_ZERO(&w);
+    FD_SET(s, &w);
+    timeval tv = {2, 0};
+    int err = 0;
+    socklen_t len = sizeof(err);
+    if (errno != EINPROGRESS || select(s + 1, nullptr, &w, nullptr, &tv) != 1 ||
+        getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len) != 0 || err != 0) {
+      close(s);
+      return -1;
+    }
+  }
+  fcntl(s, F_SETFL, fcntl(s, F_GETFL, 0) & ~O_NONBLOCK);
+  timeval tv = {1, 0};  // a stuck send (Main gone) gives up after 1 s instead of holding s_tx_lock
+  setsockopt(s, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+  int one = 1;
+  setsockopt(s, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+  return s;
+}
+
+// One session: hello with the token, then command lines from Main until it closes the socket or stays
+// silent for LINK_DROP_MS (Main sends a heartbeat every second). True when Main accepted the hello.
+static bool run_session(int s, uint32_t ip) {
+  char buf[256];
+  snprintf(buf, sizeof(buf), "{\"t\":\"hello\",\"board\":\"vision\",\"fw\":\"%s\",\"ip\":\"%s\",\"token\":\"%s\"}\n",
+           EVE_VISION_VERSION, wifi_ip().c_str(), LINK_TOKEN);
+  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+  const bool sent = send(s, buf, strlen(buf), 0) > 0;
+  if (sent) s_tcp_fd = s;  // the hello goes first, then events and heartbeats go out here too
+  xSemaphoreGive(s_tx_lock);
+  bool accepted = false;
+  int64_t last_rx = esp_timer_get_time();
+  char line[256];
+  size_t len = 0;
+  while (sent) {
+    const int n = recv(s, buf, sizeof(buf), 0);
+    const int64_t now = esp_timer_get_time();
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) break;  // closed or failed
+    if (n < 0) {
+      if (now - last_rx > LINK_DROP_MS * 1000LL) break;
+      continue;
+    }
+    last_rx = now;
+    for (int i = 0; i < n; i++) {
+      const char ch = buf[i];
+      if (ch == '\r') continue;
+      if (ch != '\n') {
+        if (len < sizeof(line) - 1) line[len++] = ch;
+        continue;
+      }
+      line[len] = 0;
+      len = 0;
+      if (strstr(line, "\"t\":\"hello\"")) {
+        accepted = true;
+        cache_main_ip(ip);
+        ESP_LOGI(TAG, "TCP link to Main up (" IPSTR ")", IP2STR((esp_ip4_addr_t *)&ip));
+      } else if (line[0] == '{' && !strstr(line, "\"t\":\"hb\"")) {  // Main's heartbeat only keeps it alive
+        handle_line(CH_TCP, line);
+      }
+    }
+  }
+  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+  s_tcp_fd = -1;
+  xSemaphoreGive(s_tx_lock);
+  close(s);
+  return accepted;
+}
+
+// Connects to Main and keeps reconnecting: 1 s after a good session, then doubling up to 16 s.
+static void tcp_task(void *) {
+  uint32_t backoff_ms = 1000;
+  for (;;) {
+    if (!wifi_ip().empty()) {
+      uint16_t port = MAIN_LINK_PORT;
+      uint32_t ip = cached_main_ip();
+      int s = ip ? connect_to(ip, port) : -1;
+      if (s < 0) {  // cached address gone or never known: ask mDNS
+        ip = find_main_ip(&port);
+        s = ip ? connect_to(ip, port) : -1;
+      }
+      if (s >= 0) {
+        if (run_session(s, ip)) backoff_ms = 1000;
+        ESP_LOGW(TAG, "TCP link to Main closed, reconnecting");
+      }
+    }
+    vTaskDelay(pdMS_TO_TICKS(backoff_ms));
+    if (backoff_ms < 16000) backoff_ms *= 2;
   }
 }
 
@@ -252,5 +405,6 @@ void link_init() {
   ESP_ERROR_CHECK(uart_driver_install(USB_PORT, 1024, 1024, 0, nullptr, 0));
   xTaskCreate(rx_task, "usb_rx", 4096, (void *)(intptr_t)USB_PORT, 4, nullptr);
   xTaskCreate(heartbeat_task, "link_hb", 3072, nullptr, 3, nullptr);
+  xTaskCreate(tcp_task, "link_tcp", 4096, nullptr, 3, nullptr);
   ESP_LOGI(TAG, "UART1 TX=%d RX=%d @ %d", LINK_TX_PIN, LINK_RX_PIN, LINK_BAUD);
 }

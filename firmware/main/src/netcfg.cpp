@@ -276,7 +276,9 @@ bool mdnsReady() {
   return mdnsStarted;
 }
 
-IPAddress findHost(const char* name) { return mdnsReady() ? MDNS.queryHost(name, 1000) : IPAddress(); }
+void advertise(const char* service, const char* proto, uint16_t port) {
+  if (mdnsReady()) MDNS.addService(service, proto, port);
+}
 
 bool findBackend(String& host, uint16_t& port, bool& viaMdns) {
   const int found = mdnsReady() ? MDNS.queryService("eve", "tcp") : 0;

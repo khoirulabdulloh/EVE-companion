@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.6.0";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.6.1";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -277,9 +277,9 @@ function renderStatus(d) {
   // Ask Vision for its version once each time it comes online (the answer arrives as a "vision: {...}" line).
   if (d.vision && !state.vision.online) send(JSON.stringify({ cmd: "status" }));
   state.vision.online = d.vision;
-  state.vision.link = d.vision_link;  // "uart", "wifi" (UART link down) or "none"; missing before Main 0.5.0
+  state.vision.link = d.vision_link;  // "uart", "tcp" (Main 0.8.0+) or "wifi" (older), "none"; missing before Main 0.5.0
   const vv = state.vision.version ? ", v" + state.vision.version : "";
-  pill("pVision", d.vision ? (d.vision_link === "wifi" ? "warn" : "ok") : "bad", d.vision ? "online" + visionVia() + vv : "offline");
+  pill("pVision", d.vision ? (d.vision_link !== "uart" ? "warn" : "ok") : "bad", d.vision ? "online" + visionVia() + vv : "offline");
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
   if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
@@ -409,7 +409,10 @@ function renderTest(d) {
   $("td-" + d.name).innerHTML = `${html} <span class="muted">${now()}</span>`;
 }
 
-function visionVia() { return state.vision.link === "wifi" ? " via WiFi (UART down)" : ""; }
+function visionVia() {
+  const l = state.vision.link;
+  return l === "tcp" || l === "wifi" ? " via WiFi (no UART)" : "";
+}
 function onVision(d) {
   if (d.t === "status") {
     state.vision.version = d.version || "";  // empty: Vision firmware from before the version number

@@ -12,3 +12,6 @@
 // using the dashboard on a shared network.
 #define DASH_USER "admin"
 #define DASH_PASS "admin"
+
+// Token for the TCP link to Main (default "eve-link"); must match LINK_TOKEN in firmware/main/src/secrets.h.
+// #define LINK_TOKEN "eve-link"
