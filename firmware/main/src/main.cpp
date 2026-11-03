@@ -873,6 +873,7 @@ void runDashboardCommand(String cmd) {
     doc["fw"] = __DATE__ " " __TIME__;
     doc["chip"] = ESP.getChipModel();
     doc["uptime_s"] = millis() / 1000;
+    doc["reset_reason"] = (int)esp_reset_reason();  // esp_reset_reason_t: 1 power on, 3 software, 4 panic, 5-7 watchdog, 9 brownout
     doc["heap"] = ESP.getFreeHeap();
     doc["backend"] = backend::isConnected();
     doc["conversation"] = backend::inConversation();

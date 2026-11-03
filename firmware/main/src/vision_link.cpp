@@ -26,7 +26,7 @@ bool verbose = false;
 namespace {
 enum class Via { None, Uart, Wifi };
 constexpr uint32_t kOfflineMs = 3000;     // no heartbeat for this long = that transport is down
-constexpr uint32_t kWifiTryMs = 15000;    // WebSocket not up after this long: look Vision up again
+constexpr uint32_t kWifiTryMs = 10000;    // no heartbeat over the WebSocket this long: look Vision up again
 constexpr uint32_t kFindEveryMs = 30000;  // mDNS lookups while Vision is not found (each blocks up to 1 s)
 constexpr const char* kVisionMdns = "eve-vision";  // eve-vision.local
 constexpr uint16_t kVisionPort = 80;
@@ -129,8 +129,10 @@ void runWifiFallback() {
     stopWifi();
     return;
   }
-  if (wsStarted && !wsConnected && now - wsStartMs > kWifiTryMs) {
-    Console.printf("vision: no WiFi link to %s, looking Vision up again\n", visionIp.c_str());
+  // No heartbeat for a while (never connected, or a half-open socket after Vision reset): start over.
+  const uint32_t lastSign = wifiHbMs > wsStartMs ? wifiHbMs : wsStartMs;
+  if (wsStarted && now - lastSign > kWifiTryMs) {
+    Console.printf("vision: no heartbeat over WiFi from %s, looking Vision up again\n", visionIp.c_str());
     stopWifi();
     visionIp = "";
   }

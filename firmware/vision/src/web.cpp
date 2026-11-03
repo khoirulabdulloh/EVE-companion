@@ -247,18 +247,22 @@ static esp_err_t ota_handler(httpd_req_t *req) {
 
 // WiFi link to the Main board, used when the UART link is down (link.h). Main logs in with the dashboard
 // user and password; the handshake is checked here, the messages are handled by link.cpp.
-static esp_err_t link_handler(httpd_req_t *req) {
-  if (req->method == HTTP_GET) {  // handshake
-    char got[128];
-    if (httpd_req_get_hdr_value_str(req, "Authorization", got, sizeof(got)) != ESP_OK || strcmp(got, s_auth) != 0) {
-      ESP_LOGW(TAG, "WiFi link: wrong login, closing");
-      return ESP_FAIL;
-    }
-    link_wifi_open(req->handle, httpd_req_to_sockfd(req));
-    return ESP_OK;
+// ESP-IDF 5.5 does not call the URI handler for the handshake, only the pre/post handshake callbacks.
+static esp_err_t link_login_check(httpd_req_t *req) {
+  char got[128];
+  if (httpd_req_get_hdr_value_str(req, "Authorization", got, sizeof(got)) != ESP_OK || strcmp(got, s_auth) != 0) {
+    ESP_LOGW(TAG, "WiFi link: wrong login, refused");
+    return ESP_FAIL;
   }
-  return link_wifi_frame(req);
+  return ESP_OK;
 }
+
+static esp_err_t link_opened(httpd_req_t *req) {
+  link_wifi_open(req->handle, httpd_req_to_sockfd(req));
+  return ESP_OK;
+}
+
+static esp_err_t link_handler(httpd_req_t *req) { return link_wifi_frame(req); }
 
 static void on_close(httpd_handle_t, int fd) {
   link_wifi_closed(fd);
@@ -304,6 +308,8 @@ void web_start() {
   link.method = HTTP_GET;
   link.handler = link_handler;
   link.is_websocket = true;
+  link.ws_pre_handshake_cb = link_login_check;
+  link.ws_post_handshake_cb = link_opened;
   httpd_register_uri_handler(web, &link);
 
   httpd_config_t scfg = HTTPD_DEFAULT_CONFIG();

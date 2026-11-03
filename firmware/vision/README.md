@@ -50,7 +50,7 @@ From PowerShell. ESP-IDF's component manager unpacks components inside the proje
 
 Before 0.3.0 one 7 MB `factory` app filled 0x10000 to 0x700000. `nvs` and `storage` kept their offsets and sizes, so upgrading keeps the saved WiFi networks and enrolled faces. The new table must be flashed once over USB (`build.ps1 -t upload --upload-port COM7`, or the dashboard's Flash page via USB), which also writes `ota_data_initial.bin` at 0x6f0000; after that updates can go over WiFi. A USB flash always starts the board from app0 again.
 
-Space is tight: firmware 0.3.0 is 3,555,595 bytes, 98.6% of a 3,604,480-byte slot (about 48 KB free). The face models are about 1.5 MB of that (embedded as rodata). If the app outgrows the slot, move the models to their own flash partitions (`HUMAN_FACE_*_MODEL_IN_FLASH_PARTITION` in the esp-dl components): both slots then share one copy and each app shrinks to about 2 MB.
+Space is tight: firmware 0.3.1 is 3,562,287 bytes, 98.8% of a 3,604,480-byte slot (about 41 KB free). The face models are about 1.5 MB of that (embedded as rodata). If the app outgrows the slot, move the models to their own flash partitions (`HUMAN_FACE_*_MODEL_IN_FLASH_PARTITION` in the esp-dl components): both slots then share one copy and each app shrinks to about 2 MB.
 
 To wipe all enrolled faces from flash completely: `pio pkg exec -p tool-esptoolpy -- esptool.py erase_region 0x700000 0x100000` (see `partitions.csv`).
 
