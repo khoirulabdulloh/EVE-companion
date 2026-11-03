@@ -11,7 +11,7 @@ copy ..\.env.example .env   # then fill in OPENAI_API_KEY and EVE_REALTIME_MODEL
 python -m eve_backend
 ```
 
-Set `EVE_PROVIDER=echo` to test the audio path without a key: every 3 s of robot audio is played back to the robot. The persona prompt is in `eve_backend/persona.txt`.
+Set `EVE_PROVIDER=echo` to test the audio path without a key: every 3 s of robot audio is played back to the robot. The persona prompt is in `eve_backend/persona.txt`: health is the main topic (WHO guidance, no diagnosis, emergencies go to the local emergency number), everyday small talk is allowed, other topics are declined. The model answers from what it knows; it does not open who.int.
 
 The laptop firewall must allow inbound TCP on `EVE_BACKEND_PORT` (8765) from the robot's network, and mDNS (UDP 5353). The backend announces itself on the network with mDNS (service `_eve._tcp`, needs the `zeroconf` package from requirements.txt), and the Main board finds it by itself, so no IP address has to be typed when the PC or the network changes. Where mDNS is blocked (some office and campus networks), the Main board uses its saved backend address instead: set it from the web dashboard ("Use this PC") or the setup page, or `BACKEND_HOST` in `firmware/main/src/secrets.h` until something is saved.
 

@@ -84,7 +84,9 @@ EVE Companion Robot/
 
 ## Dashboard
 
-Dashboard web untuk memantau EVE, mengubah setting, dan mem-flash firmware: [dashboard/README.md](dashboard/README.md). Klik dua kali `START_DASHBOARD.bat`, buka di Chrome atau Edge, lalu sambungkan board Main lewat USB. Dashboard menampilkan status dan sensor, menjalankan tes bench, menambah jaringan WiFi (scan, isi password, konek; EVE mengingat sampai 5 jaringan dan meneruskannya ke board Vision), dan mem-flash kedua board dari browser. Backend ditemukan otomatis di jaringan (mDNS), jadi alamat IP tidak perlu diketik.
+Dashboard web untuk memantau EVE, mengubah setting, dan mem-flash firmware: [dashboard/README.md](dashboard/README.md). Klik dua kali `START_DASHBOARD.bat`, buka di Chrome atau Edge, lalu sambungkan board Main lewat USB. Dashboard menampilkan status dan sensor, menjalankan tes hardware untuk setiap komponen (`#test`, dengan OK/FAIL dan nilai yang terukur), menggerakkan kepala, menambah jaringan WiFi (scan, isi password, konek; EVE mengingat sampai 5 jaringan dan meneruskannya ke board Vision), dan mem-flash kedua board dari browser. Dashboard juga menampilkan versi dashboard dan firmware. Backend ditemukan otomatis di jaringan (mDNS), jadi alamat IP tidak perlu diketik.
+
+Topik utama percakapan EVE adalah kesehatan, berdasarkan panduan WHO; obrolan ringan sehari-hari tetap boleh, dan topik lain ditolak dengan sopan (`backend/eve_backend/persona.txt`).
 
 ## Memulai
 
