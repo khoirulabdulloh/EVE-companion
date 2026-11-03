@@ -45,6 +45,7 @@ class SoftOled : public Adafruit_GFX {
   void stop();
   bool writeByte(uint8_t b);      // true on ACK
   bool commands(const uint8_t* cmds, int len);
+  void clearRam();                // all 132 columns, including the ones the panel does not show
 
   TwoWire* wire_;
   bool useWire_ = false;

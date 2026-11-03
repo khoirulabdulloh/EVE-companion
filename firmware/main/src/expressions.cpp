@@ -55,7 +55,9 @@ bool Expressions::drawFrame(Screen& screen, int expression, int frame) {
     for (int x = 0; x < w; x++) {
       const uint16_t c = row[(x * 320 + 160) / w];
       const int r = (c >> 11) << 3, g = ((c >> 5) & 0x3F) << 2, b = (c & 0x1F) << 3;
-      if (r * 3 + g * 6 + b > kLitThreshold * 10) screen.drawPixel(x, y, OLED_WHITE);
+      // The outer 1-pixel frame stays dark: image borders turn into lines at the screen edge otherwise.
+      const bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
+      if (!edge && r * 3 + g * 6 + b > kLitThreshold * 10) screen.drawPixel(x, y, OLED_WHITE);
     }
   }
   screen.display();

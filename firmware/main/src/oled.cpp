@@ -190,6 +190,7 @@ bool SoftOled::initPanel(bool ssd1306) {
   };
   const bool ok = ssd1306 ? commands(ssd, sizeof(ssd)) : commands(sh1106, sizeof(sh1106));
   if (!ok) return false;
+  clearRam();
   clearDisplay();
   display();
   delay(100);
@@ -221,6 +222,29 @@ bool SoftOled::sendFrame() {
     stop();
   }
   return ok;  // false if the panel stopped answering
+}
+
+// Zeroes all 132 RAM columns of every page. The SH1106 shows 128 of them; the 2 to 4 that display()
+// never writes would otherwise keep power-up noise and show as a line at the screen edge.
+void SoftOled::clearRam() {
+  static const uint8_t zeros[33] = {0x40};  // control byte (data) + 32 zero bytes
+  for (int page = 0; page < kH / 8; page++) {
+    const uint8_t pos[] = {static_cast<uint8_t>(0xB0 + page), 0x00, 0x10};
+    commands(pos, sizeof(pos));
+    for (int sent = 0; sent < 132; sent += 32) {
+      const int n = min(32, 132 - sent);
+      if (useWire_) {
+        wire_->beginTransmission(addr_);
+        wire_->write(zeros, n + 1);
+        wire_->endTransmission();
+      } else {
+        start();
+        writeByte(addr_ << 1);
+        for (int i = 0; i <= n; i++) writeByte(zeros[i]);
+        stop();
+      }
+    }
+  }
 }
 
 void SoftOled::clearDisplay() { memset(buffer_, 0, sizeof(buffer_)); }
