@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 secrets.h
+# Backend data: robot name and the user profile (personal health data, stays on this PC)
+backend/data/
 
 # Build outputs
 .pio/

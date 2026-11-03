@@ -114,6 +114,7 @@ canvas.spark{width:100%;height:60px;display:block}
       <button data-page="monitor" class="on"><svg class="i" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>Monitor</button>
       <button data-page="control"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M4.9 19.1 7 17M17 7l2.1-2.1"/></svg>Control</button>
       <button data-page="wifi"><svg class="i" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></svg>WiFi &amp; backend</button>
+      <button data-page="profile"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Name &amp; profile</button>
       <button data-page="serial"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3M13 15h4"/></svg>Serial</button>
       <button data-page="flash"><svg class="i" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>Flash</button>
     </nav>
@@ -215,6 +216,23 @@ canvas.spark{width:100%;height:60px;display:block}
           <div class="small muted" style="margin:8px 0">The saved address is only used where mDNS is blocked (some office and campus WiFi).</div>
           <div class="grid g2"><label class="f">Saved backend address<input type="text" id="bHost" placeholder="empty = mDNS only"></label><label class="f">Port<input type="number" id="bPort" value="8765" min="1" max="65535"></label></div>
           <div class="row" style="margin-top:10px"><button class="btn sm primary" id="btnBackendSave">Save</button><button class="btn sm" id="btnBackendHere" hidden>Use this PC</button></div>
+        </div>
+      </div>
+    </div>
+    <div class="page" id="page-profile">
+      <div class="grid g2">
+        <div class="card"><h2>Robot name <small>kept on the Main board; also changes by voice</small></h2>
+          <label class="f">Name (up to 24 characters)<input type="text" id="rName" maxlength="24" placeholder="EVE"></label>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="btnName">Save name</button><button class="btn" id="btnNameReset">Back to EVE</button></div>
+          <div class="note small" style="margin-top:10px" id="nameInfo">The backend uses the new name at once, also in a running conversation.</div>
+        </div>
+        <div class="card"><h2>User profile <small>stored only on the backend PC (backend/data/profile.json)</small><span class="sp"></span><button class="btn sm" id="btnProfileLoad">Load</button></h2>
+          <div class="grid g2"><label class="f">Name<input type="text" id="pfName" maxlength="40"></label><label class="f">Age<input type="number" id="pfAge" min="1" max="120"></label></div>
+          <label class="f" style="margin-top:8px">Health notes (in the person's own words)<textarea id="pfHealth" maxlength="500" rows="3" style="resize:vertical"></textarea></label>
+          <div class="grid g2" style="margin-top:8px"><label class="f">Mood<select id="pfMood"><option value="">–</option><option>cheerful</option><option>gloomy</option><option>anxious</option><option>tired</option><option>neutral</option><option>other</option></select></label>
+            <label class="f">Mood in a few words<input type="text" id="pfMoodNote" maxlength="120"></label></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="btnProfileSave">Save changes</button><button class="btn danger" id="btnProfileClear">Delete profile</button><span class="small muted" id="pfUpdated"></span></div>
+          <div class="note small" style="margin-top:10px" id="profileInfo">Personal health data: only save it with the person's consent. It goes over USB to EVE and over WiFi to the backend, and is never sent to GitHub. Needs the backend to be connected.</div>
         </div>
       </div>
     </div>

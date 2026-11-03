@@ -34,7 +34,9 @@ Robot → backend
 
 | Frame | Meaning |
 |---|---|
-| `{"t":"hello","expressions":[...]}` | Sent on connect: what the robot offers (expression names for `set_expression`) |
+| `{"t":"hello","name":"EVE","expressions":[...]}` | Sent on connect: the robot's name (kept in its flash, the source of truth) and what it offers (expression names for `set_expression`) |
+| `{"t":"name","name":"..."}` | The robot was renamed (serial `#name`) |
+| `{"t":"profile","op":"get\|clear\|set","field":"..","value":".."}` | Serial `#profile`: read, delete or change one profile field |
 | `{"t":"start"}` | Open a provider session (one conversation) |
 | binary | Microphone audio, only while a conversation is open |
 | `{"t":"text","text":"..."}` | Typed message (serial `>text`); the reply comes back as audio |
@@ -50,6 +52,8 @@ Backend → robot
 | `{"t":"say","text":"..."}` | What EVE is saying, as text (printed on the serial monitor) |
 | `{"t":"call","id":"...","name":"...","args":{...}}` | The model calls a tool on the robot body (below); the robot answers with `result` |
 | `{"t":"done"}` | The reply is complete |
+| `{"t":"name","name":"..."}` | The model renamed the robot (`set_robot_name`); the robot saves it in flash |
+| `{"t":"profile","profile":{...},"saved":[...],"cleared":true,"error":".."}` | Answer to a `profile` message (printed by the robot as `@profile`) |
 | `{"t":"end"}` | The provider session failed; the robot should end the conversation |
 
 ## Robot tools
@@ -62,3 +66,16 @@ The model can call these on the Main board (declared in `eve_backend/providers.p
 | `move_head` | `yaw_deg` (-45 left … 45 right), `pitch_deg` (-25 down … 25 up), both optional | Enables the servo outputs and moves; the firmware clamps to those limits. Direction signs are not yet checked on the real head |
 | `read_sensors` | none | Returns distance (mm, -1 = out of range), accelerometer and gyro, supply volts and current, touch pads, head angles |
 | `set_lights` | `on` (bool), `color` (`#RRGGBB`), `brightness` (0-100 %), all optional | Lights both LED rings in one color, dims them or turns them off; a value left out keeps its setting (first default warm white, 50 %). 100 % is capped at half of full LED scale to keep the 5 V rail load near 0.7 A |
+
+## Name and user profile (backend tools)
+
+The backend runs these tools itself (`BACKEND_TOOLS` in `eve_backend/providers.py`, `Robot.run_tool` in `server.py`); they never reach the robot:
+
+| Tool | Arguments | Backend does |
+|---|---|---|
+| `set_robot_name` | `name` (up to 24 characters, control characters dropped) | Saves it in `backend/data/robot.json`, sends `{"t":"name"}` to the robot (saved in its flash), and updates the live session instructions so it answers to the new name at once |
+| `update_user_profile` | `name`, `age` (1-120), `health_notes`, `mood` (cheerful, gloomy, anxious, tired, neutral, other), `mood_note`; all optional, empty string forgets a field | Saves `backend/data/profile.json` with `updated_at`. The persona tells EVE to ask for consent first, above all for health notes and mood |
+| `get_user_profile` | none | Returns the saved profile to the model |
+| `clear_user_profile` | none | Deletes `profile.json`; only on the person's explicit request |
+
+`persona.txt` uses `{robot_name}`; a short profile summary is appended to the instructions at the start of each conversation and after every change (`session.update`). `backend/data/` is git-ignored. The backend log only says `profile updated: fields=[...]`, never the values, but the conversation transcript lines (`EVE: ...`, `robot text: ...`) can still contain what was said. Serial: `#name`, `#name <text>`, `#profile`, `#profile clear`, `#profile set <field> <value>` (see `dashboard/README.md`). Tests: `python -m unittest discover tests` in `backend/`.

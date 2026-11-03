@@ -33,6 +33,7 @@ volatile uint32_t lastPlayMs = 0;
 uint32_t conversationStartMs = 0;
 backend::ToolHandler toolHandler = nullptr;
 backend::HelloHandler helloHandler = nullptr;
+backend::MessageHandler messageHandler = nullptr;
 bool wsStarted = false;  // ws.begin() called with a backend address
 String wsHost;
 uint16_t wsPort = 0;
@@ -127,6 +128,8 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
         endConversation();
       } else if (strcmp(kind, "done") == 0) {
         if (backend::verbose) Serial.println("backend: reply done");
+      } else if (messageHandler) {
+        messageHandler(kind, msg.as<JsonObjectConst>());
       }
       break;
     }
@@ -137,9 +140,10 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
 }  // namespace
 
 namespace backend {
-void begin(ToolHandler onTool, HelloHandler onHello) {
+void begin(ToolHandler onTool, HelloHandler onHello, MessageHandler onMessage) {
   toolHandler = onTool;
   helloHandler = onHello;
+  messageHandler = onMessage;
   playBuffer = xStreamBufferCreate(kPlayBufferBytes, 1);
   micBuffer = xStreamBufferCreate(kMicBufferBytes, 1);
   xTaskCreate(micTask, "mic", 4096, nullptr, 5, nullptr);
@@ -236,5 +240,13 @@ void sendText(const char* text) {
   serializeJson(msg, json);
   ws.sendTXT(json);
   if (verbose) Serial.printf("backend: sent \"%s\"\n", text);
+}
+
+bool send(JsonDocument& msg) {
+  if (!connected) return false;
+  String json;
+  serializeJson(msg, json);
+  ws.sendTXT(json);
+  return true;
 }
 }  // namespace backend

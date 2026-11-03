@@ -7,7 +7,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.2.2";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.3.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -25,6 +25,7 @@ for (const b of document.querySelectorAll("#nav button")) {
     document.querySelectorAll("#nav button").forEach((x) => x.classList.toggle("on", x === b));
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
     if (b.dataset.page === "wifi" && serial.port) send("#net");
+    if (b.dataset.page === "profile" && serial.port) { send("#name"); send("#profile"); }
   };
 }
 
@@ -177,6 +178,8 @@ function onJson(tag, d) {
   else if (tag === "scan") renderScan(d);
   else if (tag === "head") renderHead(d);
   else if (tag === "test") renderTest(d);
+  else if (tag === "name") renderName(d);
+  else if (tag === "profile") renderProfile(d);
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
 
@@ -197,6 +200,7 @@ function renderStatus(d) {
   pill("pVision", d.vision ? "ok" : "bad", d.vision ? "online" + vv : "offline");
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
+  if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
   $("backendNow").innerHTML = d.backend_addr
     ? `In use: <b>${esc(d.backend_addr)}</b> ${d.backend ? '<span class="badge ok">connected</span>' : '<span class="badge">connecting</span>'}`
     : "Not found yet. Start the backend on the PC (python -m eve_backend).";
@@ -374,6 +378,59 @@ function onVision(d) {
     event("Vision people: " + (d.ids.join(", ") || "none"));
   }
 }
+
+// ---------------------------------------------------------------- name & profile page
+// "#name [text]" answers "@name {name}"; "#profile [clear | set <field> <value>]" goes through EVE to the
+// backend, which keeps the profile, and answers "@profile {profile, saved?, cleared?, error?}".
+function renderName(d) {
+  const info = $("nameInfo");
+  info.className = "note small " + (d.error ? "bad" : "ok");
+  if (d.error) { info.textContent = "Error: " + d.error; return; }
+  $("rName").value = d.name;
+  info.textContent = `${now()}: the robot is called ${d.name}.`;
+}
+function saveName(name) {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  name = name.replace(/[\x00-\x1f\x7f]/g, " ").trim();
+  if (!name) return alert("Type a name first.");
+  send("#name " + name);
+}
+$("btnName").onclick = () => saveName($("rName").value);
+$("btnNameReset").onclick = () => saveName("EVE");
+
+const PROFILE_FIELDS = [["name", "pfName"], ["age", "pfAge"], ["health_notes", "pfHealth"], ["mood", "pfMood"], ["mood_note", "pfMoodNote"]];
+let shownProfile = {};
+function renderProfile(d) {
+  const info = $("profileInfo");
+  if (d.error) {
+    info.className = "note small bad";
+    info.textContent = "Error: " + d.error + (d.error.includes("not connected") ? ". Start the backend on the PC and wait until EVE is connected." : "");
+    if (!d.profile) return;
+  } else {
+    info.className = "note small ok";
+    info.textContent = d.cleared ? `${now()}: profile deleted on the backend.`
+      : d.saved ? `${now()}: saved ${d.saved.length ? d.saved.join(", ") : "(nothing changed)"}.` : `${now()}: loaded from the backend.`;
+  }
+  shownProfile = d.profile || {};
+  for (const [field, id] of PROFILE_FIELDS) $(id).value = shownProfile[field] ?? "";
+  $("pfUpdated").textContent = shownProfile.updated_at ? "updated " + new Date(shownProfile.updated_at).toLocaleString() : "nothing saved";
+}
+$("btnProfileLoad").onclick = () => serial.writer ? send("#profile") : alert("Connect EVE Main first.");
+$("btnProfileSave").onclick = async () => {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  let sent = 0;
+  for (const [field, id] of PROFILE_FIELDS) {
+    const value = $(id).value.replace(/[\x00-\x1f\x7f]+/g, " ").trim();  // one serial line per field
+    if (value === String(shownProfile[field] ?? "")) continue;
+    await send(`#profile set ${field} ${value}`);
+    sent++;
+  }
+  if (!sent) { $("profileInfo").className = "note small"; $("profileInfo").textContent = "Nothing changed."; }
+};
+$("btnProfileClear").onclick = () => {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (confirm("Delete the whole user profile (name, age, health notes, mood) on the backend PC?")) send("#profile clear");
+};
 
 // ---------------------------------------------------------------- WiFi page
 function onNet(d) {

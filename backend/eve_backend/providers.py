@@ -29,6 +29,7 @@ class Provider(Protocol):
     async def send_audio(self, pcm: bytes) -> None: ...
     async def send_text(self, text: str) -> None: ...
     async def send_tool_result(self, call_id: str, result: dict) -> None: ...
+    async def update_instructions(self, instructions: str) -> None: ...
     def events(self) -> AsyncIterator[Event]: ...
     async def close(self) -> None: ...
 
@@ -83,6 +84,53 @@ def robot_tools(expressions: list[str]) -> list[dict]:
             },
         })
     return tools
+
+
+# Tools the backend runs itself (server.py), not the robot: the robot's name and the user profile.
+BACKEND_TOOLS = [
+    {
+        "type": "function",
+        "name": "set_robot_name",
+        "description": "Change your own name, when the person clearly asks to call you something else. "
+                       "You answer to the new name from then on.",
+        "parameters": {
+            "type": "object",
+            "properties": {"name": {"type": "string", "maxLength": 24}},
+            "required": ["name"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "update_user_profile",
+        "description": "Remember facts about the person you live with: their name, age, health notes they "
+                       "share, and their mood. Only call it after they agreed that you remember it. "
+                       "Give only the fields to change; an empty string forgets that field.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "maxLength": 40},
+                "age": {"type": "integer", "minimum": 1, "maximum": 120},
+                "health_notes": {"type": "string", "maxLength": 500,
+                                 "description": "Short notes in their own words, e.g. 'mild asthma, walks daily'."},
+                "mood": {"type": "string", "enum": ["cheerful", "gloomy", "anxious", "tired", "neutral", "other"]},
+                "mood_note": {"type": "string", "maxLength": 120, "description": "Their mood in a few words."},
+            },
+        },
+    },
+    {
+        "type": "function",
+        "name": "get_user_profile",
+        "description": "Read what you remember about the person (name, age, health notes, mood).",
+        "parameters": {"type": "object", "properties": {}},
+    },
+    {
+        "type": "function",
+        "name": "clear_user_profile",
+        "description": "Delete everything you remember about the person. Only when they explicitly ask you "
+                       "to forget or delete it.",
+        "parameters": {"type": "object", "properties": {}},
+    },
+]
 
 
 class OpenAIRealtime:
@@ -146,6 +194,10 @@ class OpenAIRealtime:
         else:
             await self._send({"type": "response.create"})
 
+    async def update_instructions(self, instructions: str) -> None:
+        self._instructions = instructions
+        await self._send({"type": "session.update", "session": {"type": "realtime", "instructions": instructions}})
+
     async def events(self) -> AsyncIterator[Event]:
         async for message in self._ws:
             event = json.loads(message)
@@ -200,6 +252,9 @@ class Echo:
     async def send_tool_result(self, call_id: str, result: dict) -> None:
         pass
 
+    async def update_instructions(self, instructions: str) -> None:
+        pass
+
     async def events(self) -> AsyncIterator[Event]:
         while True:
             yield await self._queue.get()
@@ -210,7 +265,7 @@ class Echo:
 
 def make_provider(settings: Settings, instructions: str, expressions: list[str]) -> Provider:
     if settings.provider == "openai":
-        return OpenAIRealtime(settings, instructions, robot_tools(expressions))
+        return OpenAIRealtime(settings, instructions, robot_tools(expressions) + BACKEND_TOOLS)
     if settings.provider == "echo":
         return Echo()
     raise ValueError(f"unknown EVE_PROVIDER: {settings.provider!r}")

@@ -6,12 +6,13 @@
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
 // e = greet known faces by name on/off, m = head servo test,
-// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend),
+// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend, #name, #profile),
 // answered with one JSON line starting with @ (see runDashboardCommand),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
+#include <Preferences.h>
 #include <WiFi.h>
 #include <Wire.h>
 
@@ -60,6 +61,11 @@ bool greetFaces = true;  // toggled with e
 String greetedId;
 uint32_t greetedMs = 0;
 constexpr uint32_t kGreetAgainMs = 10 * 60 * 1000;
+
+// The robot's name, kept in flash (NVS "eve"/"name") and sent to the backend in the hello, which uses it
+// in the persona. A rename by voice (set_robot_name) comes back from the backend as {"t":"name"}.
+String robotName = "EVE";
+constexpr int kMaxNameChars = 24;
 
 // The tests block the eyes while they run; that is fine for a bench check.
 // Speaker test: three beeps (low, mid, high), 0.3 s each at about 1/8 full scale.
@@ -748,13 +754,113 @@ void runTest(const String& name) {
                 failed);
 }
 
-// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", plus the
-// network commands above. Each answer is one line: "@tag " + JSON.
+// Drops control characters, trims, keeps at most kMaxNameChars characters (UTF-8 aware).
+String cleanName(const String& in) {
+  String out;
+  int chars = 0;
+  for (size_t i = 0; i < in.length(); i++) {
+    const uint8_t c = in[i];
+    if (c < 0x20 || c == 0x7F) continue;
+    if ((c & 0xC0) != 0x80 && ++chars > kMaxNameChars) break;  // count only the first byte of each character
+    out += char(c);
+  }
+  out.trim();
+  return out;
+}
+
+void loadName() {
+  Preferences prefs;
+  if (prefs.begin("eve", true)) {  // read-only; fails when nothing was ever saved
+    const String saved = cleanName(prefs.getString("name", ""));
+    if (!saved.isEmpty()) robotName = saved;
+    prefs.end();
+  }
+}
+
+// Saves a new name; false when nothing is left after cleaning.
+bool saveName(const String& name) {
+  const String cleaned = cleanName(name);
+  if (cleaned.isEmpty()) return false;
+  if (cleaned != robotName) {
+    robotName = cleaned;
+    Preferences prefs;
+    prefs.begin("eve", false);
+    prefs.putString("name", robotName);
+    prefs.end();
+  }
+  return true;
+}
+
+void printName() {
+  JsonDocument doc;
+  doc["name"] = robotName;
+  printJsonLine("@name ", doc);
+}
+
+// "#name" shows the name, "#name <text>" changes it here and on the backend (if connected).
+void runNameCommand(String arg) {
+  arg.trim();
+  if (!arg.isEmpty()) {
+    if (!saveName(arg)) {
+      Serial.println("@name {\"error\":\"the name is empty\"}");
+      return;
+    }
+    JsonDocument msg;
+    msg["t"] = "name";
+    msg["name"] = robotName;
+    backend::send(msg);  // when offline, the next hello carries it
+  }
+  printName();
+}
+
+// "#profile", "#profile clear", "#profile set <field> <value>" (empty value = forget that field). The profile
+// lives on the backend only (personal health data, not kept on the robot); its answer prints as "@profile {...}".
+void runProfileCommand(String arg) {
+  arg.trim();
+  JsonDocument msg;
+  msg["t"] = "profile";
+  if (arg.isEmpty()) {
+    msg["op"] = "get";
+  } else if (arg == "clear") {
+    msg["op"] = "clear";
+  } else if (arg.startsWith("set ")) {
+    String rest = arg.substring(4);
+    rest.trim();
+    const int space = rest.indexOf(' ');
+    msg["op"] = "set";
+    msg["field"] = space < 0 ? rest : rest.substring(0, space);
+    String value = space < 0 ? String() : rest.substring(space + 1);
+    value.trim();
+    msg["value"] = value;
+  } else {
+    Serial.println("@profile {\"error\":\"use #profile, #profile clear or #profile set <field> <value>\"}");
+    return;
+  }
+  if (!backend::send(msg)) Serial.println("@profile {\"error\":\"backend not connected\"}");
+}
+
+// Messages from the backend other than audio and tool calls.
+void onBackendMessage(const char* kind, JsonObjectConst msg) {
+  if (strcmp(kind, "name") == 0) {
+    const String old = robotName;
+    if (saveName(msg["name"] | "") && robotName != old) Serial.printf("name: now %s\n", robotName.c_str());
+    printName();
+  } else if (strcmp(kind, "profile") == 0) {
+    JsonDocument doc;
+    doc.set(msg);
+    doc.remove("t");
+    printJsonLine("@profile ", doc);
+  }
+}
+
+// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
+// "#profile", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
     JsonDocument doc;
     doc["version"] = EVE_FW_VERSION;
+    doc["name"] = robotName;
     doc["fw"] = __DATE__ " " __TIME__;
     doc["chip"] = ESP.getChipModel();
     doc["uptime_s"] = millis() / 1000;
@@ -809,6 +915,10 @@ void runDashboardCommand(String cmd) {
     printJsonLine("@head ", doc);
   } else if (cmd.startsWith("wifi ") || cmd.startsWith("backend ")) {
     runNetworkCommand(cmd);
+  } else if (cmd == "name" || cmd.startsWith("name ")) {
+    runNameCommand(cmd.substring(4));
+  } else if (cmd == "profile" || cmd.startsWith("profile ")) {
+    runProfileCommand(cmd.substring(7));
   } else {
     Serial.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }
@@ -817,6 +927,7 @@ void runDashboardCommand(String cmd) {
 void printHelp() {
   const auto onOff = [](bool on) { return on ? "on" : "off"; };
   Serial.println("EVE Main firmware " EVE_FW_VERSION " (" __DATE__ " " __TIME__ ")");
+  Serial.printf("Robot name: %s\n", robotName.c_str());
   Serial.println("Commands (letter + Enter); any longer line is a message to EVE:");
   Serial.println("  c  start/end a conversation (also touch pad 1)");
   Serial.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
@@ -828,6 +939,9 @@ void printHelp() {
   Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
   Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
   Serial.println("  #test all|i2c|tof|power|imu|touch|wifi|backend|vision|mic|speaker|leds|display|servo  hardware test, one @test line each");
+  Serial.println("  #name [new name]  show or change the robot's name (up to 24 characters; also by voice)");
+  Serial.println("  #profile | #profile clear | #profile set <field> <value>  user profile, kept on the backend PC only");
+  Serial.println("     fields: name, age, health_notes, mood (cheerful gloomy anxious tired neutral other), mood_note");
   Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Serial.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
@@ -992,6 +1106,7 @@ void onFace(const vision::Face& face) {
 }
 
 void describeRobot(JsonObject hello) {
+  hello["name"] = robotName;
   JsonArray names = hello["expressions"].to<JsonArray>();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   for (int i = 0; i < expressions.count(); i++) names.add(expressions.name(i));
@@ -1018,7 +1133,8 @@ void setup() {
   if (PIN_TOUCH_2 >= 0) pinMode(PIN_TOUCH_2, INPUT);
   leds::fill(0, 0, 0);  // rings can power up lit
   vision::begin();
-  backend::begin(runTool, describeRobot);
+  loadName();
+  backend::begin(runTool, describeRobot, onBackendMessage);
 }
 
 void loop() {
