@@ -133,6 +133,7 @@ canvas.spark{width:100%;height:60px;display:block}
     </div>
     <div class="page on" id="page-monitor">
       <div class="note" id="noSerial" hidden>This browser has no Web Serial. Open the dashboard in Chrome or Edge on a PC.</div>
+      <div class="note warn" id="oldFw" hidden>EVE does not answer the dashboard commands (#status). The board probably runs older firmware: build and flash the Main firmware on the Flash page, then reconnect. Serial, toggles and the message box still work.</div>
       <div class="tiles">
         <div class="tile"><div class="lab">Uptime</div><div class="val" id="tUp">–</div><div class="sub" id="tChip">–</div></div>
         <div class="tile"><div class="lab">Free heap</div><div class="val" id="tHeap">–</div><div class="sub" id="tFw">firmware –</div></div>

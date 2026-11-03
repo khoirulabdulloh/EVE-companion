@@ -92,6 +92,9 @@ async function openPort(port) {
   serial.timers.push(setInterval(() => send("#status"), 3000));
   serial.timers.push(setInterval(() => { if ($("live").checked) send("#sensors"); }, 1000));
   setTimeout(() => { send("#status"); send("#net"); }, 300);
+  // Firmware from before the dashboard treats "#status" as a message to EVE and never answers.
+  state.status = null;
+  setTimeout(() => { if (serial.port && !state.status) $("oldFw").hidden = false; }, 8000);
 }
 
 async function readLoop() {
@@ -172,6 +175,7 @@ function onJson(tag, d) {
 
 function renderStatus(d) {
   state.status = d;
+  $("oldFw").hidden = true;
   $("tUp").textContent = fmtUptime(d.uptime_s);
   $("tChip").textContent = d.chip || "–";
   $("tHeap").textContent = d.heap ? Math.round(d.heap / 1024) + " KB" : "–";
@@ -325,7 +329,9 @@ function bars(rssi) {
   const n = rssi > -55 ? 4 : rssi > -65 ? 3 : rssi > -75 ? 2 : 1;
   return `<span class="bars" title="${rssi} dBm">${[5, 8, 11, 14].map((h, i) => `<i class="${i < n ? "on" : ""}" style="height:${h}px"></i>`).join("")}</span>`;
 }
+let scanTimer = 0;
 function renderScan(d) {
+  clearTimeout(scanTimer);
   if (!Array.isArray(d)) { $("scanState").textContent = d.error || "scan failed"; return; }
   state.scan = d;
   $("scanState").textContent = `${d.length} network${d.length === 1 ? "" : "s"} found`;
@@ -346,6 +352,12 @@ function pickNetwork(n) {
 $("btnScan").onclick = async () => {
   if (!serial.writer) return alert("Connect EVE Main first.");
   $("scanState").textContent = "scanning (a few seconds)…";
+  clearTimeout(scanTimer);
+  scanTimer = setTimeout(() => {
+    $("scanState").textContent = state.status
+      ? "No answer from EVE. Try again; see the Serial page for errors."
+      : "No answer: the board does not run the dashboard firmware yet. Flash the Main firmware on the Flash page first.";
+  }, 20000);
   await send("#scan");
 };
 $("jShow").onchange = () => ($("jPass").type = $("jShow").checked ? "text" : "password");
@@ -362,7 +374,10 @@ $("btnJoin").onclick = async () => {
   consoleAdd(`#wifi add {"ssid":${JSON.stringify(ssid)},"pass":"…"}`, "tx");
   await serial.writer.write(new TextEncoder().encode("#wifi add " + JSON.stringify(msg) + "\n"));
   $("jPass").value = "";
-  $("scanState").textContent = "saved, EVE is restarting…";
+  $("scanState").textContent = "sent, waiting for EVE…";
+  setTimeout(() => {
+    if (!$("joinBox").hidden) $("scanState").textContent = "No answer from EVE: flash the Main firmware with the dashboard commands first (Flash page).";
+  }, 10000);
 };
 $("jPass").onkeydown = (e) => { if (e.key === "Enter") $("btnJoin").click(); };
 $("btnNet").onclick = () => send("#net");
