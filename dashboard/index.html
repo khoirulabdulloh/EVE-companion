@@ -49,6 +49,9 @@ main{min-width:0;display:flex;flex-direction:column}
 .pill{display:inline-flex;align-items:center;gap:8px;background:var(--card);border:1px solid var(--bd);border-radius:999px;padding:7px 13px;font-size:12.5px;color:var(--tx-2);box-shadow:var(--sh)}
 .pill b{color:var(--tx);font-weight:600}
 .pill .dot{width:8px;height:8px;border-radius:50%;background:#94a3b8}
+.devpick{padding:5px 13px 5px 13px;cursor:pointer;white-space:nowrap}
+.devpick select{border:0;background:transparent;color:var(--tx);font-weight:600;font-size:12.5px;outline:0;cursor:pointer;padding:0}
+.devpick select:disabled{cursor:default;opacity:1}
 .pill.ok .dot{background:var(--green)}.pill.bad .dot{background:var(--red)}.pill.warn .dot{background:var(--amber)}
 .sp{flex:1}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx);border-radius:10px;padding:9px 14px;cursor:pointer;font-size:13px;font-weight:500}
@@ -98,8 +101,7 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
 .switch input:checked+span:before{transform:translateX(18px)}
 .prog{height:10px;background:var(--bd-2);border-radius:99px;overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--blue);transition:width .2s}
-canvas.spark{width:100%;height:60px;display:block}
-.chat{max-height:260px;overflow:auto;display:flex;flex-direction:column;gap:6px}
+.chat{min-height:240px;max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:6px}
 .chat div{padding:7px 10px;border-radius:10px;background:var(--purple-soft);max-width:85%}
 .chat div.me{align-self:flex-end;background:var(--blue-soft)}
 @media(max-width:1000px){.g3{grid-template-columns:1fr 1fr}}
@@ -126,19 +128,17 @@ canvas.spark{width:100%;height:60px;display:block}
   </aside>
   <main>
     <div class="topbar">
-      <span class="pill" id="pUsb"><span class="dot"></span><b>USB</b><span id="pUsbTx">not connected</span></span>
-      <span class="pill" id="pLink"><span class="dot"></span><b>WiFi link</b><span id="pLinkTx">–</span></span>
+      <label class="pill devpick" id="pLink" title="How the dashboard talks to EVE Main"><span class="dot"></span><select id="linkSel" aria-label="Connection"><option value="usb">USB (Serial)</option><option value="wifi">WiFi</option></select><span id="pLinkTx">not connected</span></label>
       <span class="pill" id="pWifi"><span class="dot"></span><b>WiFi</b><span id="pWifiTx">–</span></span>
       <span class="pill" id="pBackend"><span class="dot"></span><b>Backend</b><span id="pBackendTx">–</span></span>
       <span class="pill" id="pVision"><span class="dot"></span><b>Vision</b><span id="pVisionTx">–</span></span>
       <span class="sp"></span>
       <button class="btn" id="btnTheme" title="Light / dark">◐</button>
-      <input type="text" id="wsAddr" placeholder="eve.local" title="EVE's address on the WiFi (shown in #status as ip)" style="width:140px">
-      <button class="btn" id="btnWsConnect" title="Same commands as USB, over the WiFi (EVE port 81). Not for flashing.">Connect via WiFi</button>
-      <button class="btn primary" id="btnConnect">Connect EVE Main</button>
+      <input type="text" id="wsAddr" placeholder="eve.local" title="EVE's address on the WiFi (shown in #status as ip)" style="width:140px" hidden>
+      <button class="btn primary" id="btnConnect">Connect</button>
     </div>
     <div class="page on" id="page-monitor">
-      <div class="note" id="noSerial" hidden>This browser has no Web Serial (USB). Use <b>Connect via WiFi</b>, or open the dashboard in Chrome or Edge on a PC for USB and flashing.</div>
+      <div class="note" id="noSerial" hidden>This browser has no Web Serial (USB). Choose <b>WiFi</b> next to Connect, or open the dashboard in Chrome or Edge on a PC for USB and flashing.</div>
       <div class="note warn" id="oldFw" hidden>EVE does not answer the dashboard commands (#status). The board probably runs older firmware: build and flash the Main firmware on the Flash page, then reconnect. Serial, toggles and the message box still work.</div>
       <div class="tiles">
         <div class="tile"><div class="lab">Uptime</div><div class="val" id="tUp">–</div><div class="sub" id="tChip">–</div></div>
@@ -150,20 +150,12 @@ canvas.spark{width:100%;height:60px;display:block}
         <div class="tile"><div class="lab">Head</div><div class="val" id="tHead">–</div><div class="sub">yaw / pitch</div></div>
         <div class="tile"><div class="lab">Touch</div><div class="val" id="tTouch">–</div><div class="sub">pad 1 / pad 2</div></div>
       </div>
-      <div class="grid g2">
-        <div class="card"><h2>Sensors <small>read every second while Live is on</small><span class="sp"></span>
-          <label class="row small"><span class="switch"><input type="checkbox" id="live" checked><span></span></span>Live</label></h2>
-          <div class="small muted">Distance (mm)</div><canvas class="spark" id="spDist"></canvas>
-          <div class="small muted" style="margin-top:8px">Supply (V)</div><canvas class="spark" id="spVolt"></canvas>
-          <table style="margin-top:10px"><tr><th>IMU</th><th>X</th><th>Y</th><th>Z</th></tr>
-            <tr><td>Accel (g)</td><td id="ax">–</td><td id="ay">–</td><td id="az">–</td></tr>
-            <tr><td>Gyro (°/s)</td><td id="gx">–</td><td id="gy">–</td><td id="gz">–</td></tr></table>
-        </div>
-        <div class="card"><h2>Conversation <small>what EVE says (serial "EVE:" lines)</small></h2>
+      <div class="grid">
+        <div class="card"><h2>Live chat <small>what EVE says and what you type</small></h2>
           <div class="chat" id="chat"><div class="muted small" style="background:none">Nothing yet. Start a conversation from Control, or type below.</div></div>
           <div class="row" style="margin-top:10px"><input type="text" id="sayText" placeholder="Type a message to EVE" style="flex:1"><button class="btn primary" id="btnSay">Send</button></div>
-          <h2 style="margin-top:16px">Events</h2><div class="log" id="events"></div>
         </div>
+        <div class="card"><h2>Events</h2><div class="log" id="events"></div></div>
       </div>
     </div>
     <div class="page" id="page-control">
@@ -227,7 +219,7 @@ canvas.spark{width:100%;height:60px;display:block}
           <li>Jalankan backend: <code>cd backend</code> lalu <code>python -m eve_backend</code>. Backend sudah jalan? Biarkan saja: dalam 10 detik ia mengumumkan alamat barunya sendiri (log: <i>network address changed</i>).</li>
           <li>Colok EVE lewat USB, buka dashboard ini (<code>START_DASHBOARD.bat</code>) dan klik Connect.</li>
           <li>Di kartu <b>Add a WiFi network</b>: klik <b>Scan networks</b>, pilih WiFi baru, isi password (untuk WiFi kantor/kampus juga username), lalu <b>Save and connect</b>. EVE menyimpan WiFi, mengirimnya ke board Vision, lalu restart. Kalau Vision tidak ikut, klik <b>Send all to Vision</b>.</li>
-          <li>Tunggu sekitar 30 detik. Setelah itu dashboard juga bisa tanpa kabel: isi alamat EVE (IP dari Monitor, atau <code>eve.local</code>) di kotak atas lalu klik <b>Connect via WiFi</b>. Flash tetap lewat USB, dan dashboard harus dibuka dari <code>START_DASHBOARD.bat</code> (bukan GitHub Pages). Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
+          <li>Tunggu sekitar 30 detik. Setelah itu dashboard juga bisa tanpa kabel: isi alamat EVE (IP dari Monitor, atau <code>eve.local</code>) di kotak atas, pilih <b>WiFi</b> di menu sebelah kiri lalu klik <b>Connect</b>. Flash tetap lewat USB, dan dashboard harus dibuka dari <code>START_DASHBOARD.bat</code> (bukan GitHub Pages). Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
           <li>Kalau gagal:
             <ul style="padding-left:18px">
               <li>Cek apakah laptop dan EVE ada di WiFi yang sama (IP awalannya sama, mis. 10.233.130.x). WiFi tamu atau hotspot dengan <i>client isolation</i> tidak bisa dipakai.</li>
@@ -268,7 +260,7 @@ canvas.spark{width:100%;height:60px;display:block}
         <div class="card"><h2>Flash firmware <small>esptool-js in the browser</small></h2>
           <label class="f">Board<select id="fBoard"></select></label>
           <div class="small muted" id="fBoardInfo" style="margin:8px 0"></div>
-          <label class="f">Via<select id="fVia"><option value="usb">USB cable (esptool)</option><option value="wifi">WiFi (Main only, needs Connect via WiFi)</option></select></label>
+          <label class="f">Via<select id="fVia"><option value="usb">USB cable (esptool)</option><option value="wifi">WiFi (Main only, connect with WiFi first)</option></select></label>
           <div class="small muted" style="margin:8px 0">Over WiFi only the app (firmware.bin) is sent, to EVE's second app slot; EVE restarts into it and keeps the old one if the image is bad. Bootloader, partition table and erasing need USB.</div>
           <label class="f">Source<select id="fSource"><option value="build">Built firmware (this PC, or GitHub build)</option><option value="files">.bin files from this PC</option></select></label>
           <div id="fBuildBox" style="margin-top:10px"><div class="small" id="fManifest">Looking for firmware…</div>

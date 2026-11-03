@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.4.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.4.2";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -94,8 +94,8 @@ async function openPort(port) {
   serial.port = port;
   serial.writer = port.writable.getWriter();
   serial.closing = false;
-  $("btnConnect").textContent = "Disconnect";
-  pill("pUsb", "ok", "connected");
+  setLink("usb", true);
+  pill("pLink", "ok", "connected");
   consoleAdd("serial port open", "sys");
   serial.loop = readLoop();
   startPolling();
@@ -104,7 +104,7 @@ async function openPort(port) {
 // After USB or WiFi connects: poll status and sensors.
 function startPolling() {
   serial.timers.push(setInterval(() => send("#status"), 3000));
-  serial.timers.push(setInterval(() => { if ($("live").checked) send("#sensors"); }, 1000));
+  serial.timers.push(setInterval(() => send("#sensors"), 1000));  // Monitor tiles
   setTimeout(() => { send("#status"); send("#net"); }, 300);
   // Firmware from before the dashboard treats "#status" as a message to EVE and never answers.
   state.status = null;
@@ -145,13 +145,30 @@ async function disconnect(lost = false, fromLoop = false) {
   const port = serial.port;
   serial.port = null;
   try { if (port) await port.close(); } catch {}
-  $("btnConnect").textContent = "Connect EVE Main";
-  pill("pUsb", lost ? "bad" : "", lost ? "disconnected" : "not connected");
+  setLink("usb", false);
+  pill("pLink", lost ? "bad" : "", lost ? "disconnected" : "not connected");
   consoleAdd(lost ? "serial port lost (unplugged?)" : "serial port closed", "sys");
   return port;
 }
 
-$("btnConnect").onclick = () => (serial.port ? disconnect() : connect());
+// One Connect button; the dropdown in the pill picks USB or WiFi, and is locked while connected.
+const LINK_KEY = "eve-link";
+function setLink(kind, connected) {
+  $("linkSel").value = kind;
+  $("linkSel").disabled = connected;
+  $("wsAddr").hidden = kind !== "wifi";
+  $("btnConnect").textContent = connected ? "Disconnect" : "Connect";
+}
+try { setLink(localStorage.getItem(LINK_KEY) === "wifi" ? "wifi" : "usb", false); } catch { setLink("usb", false); }
+$("linkSel").onchange = () => {
+  setLink($("linkSel").value, false);
+  try { localStorage.setItem(LINK_KEY, $("linkSel").value); } catch {}
+};
+$("btnConnect").onclick = () => {
+  if (serial.port) return disconnect();
+  if (net.ws) return wsDisconnect();
+  return $("linkSel").value === "wifi" ? wsConnect() : connect();
+};
 
 // Whole lines out of buf go to onLine; returns the unfinished rest.
 function splitLines(buf, onLine) {
@@ -178,7 +195,7 @@ async function wsConnect() {
   let opened = false;
   net.ws = ws;
   net.buf = "";
-  $("btnWsConnect").textContent = "Disconnect WiFi";
+  setLink("wifi", true);
   pill("pLink", "warn", "connecting to " + addr);
   ws.onopen = () => {
     opened = true;
@@ -202,13 +219,12 @@ function wsDisconnect() {
   net.ws = null;
   serial.timers.forEach(clearInterval);
   serial.timers = [];
-  $("btnWsConnect").textContent = "Connect via WiFi";
+  setLink("wifi", false);
   pill("pLink", "", "–");
   if (ws.readyState === WebSocket.OPEN) consoleAdd("WiFi link closed", "sys");
   ws.close();
 }
 
-$("btnWsConnect").onclick = () => (net.ws ? wsDisconnect() : wsConnect());
 $("wsAddr").onkeydown = (e) => { if (e.key === "Enter" && !net.ws) wsConnect(); };
 
 // ---------------------------------------------------------------- incoming lines
@@ -292,7 +308,6 @@ function renderToggles(t) {
   box.querySelectorAll("input").forEach((i) => (i.checked = !!t[i.dataset.toggle]));
 }
 
-const hist = { dist: [], volt: [] };
 function renderSensors(d) {
   state.sensors = d;
   const dist = d.distance_mm;
@@ -301,37 +316,6 @@ function renderSensors(d) {
   $("tCurr").textContent = d.current_ma == null ? "INA219" : d.current_ma + " mA";
   $("tHead").textContent = d.head_yaw_deg == null ? "–" : `${Math.round(d.head_yaw_deg)}° / ${Math.round(d.head_pitch_deg)}°`;
   $("tTouch").textContent = `${d.touch_pad_1 ? "●" : "○"} / ${d.touch_pad_2 == null ? "–" : d.touch_pad_2 ? "●" : "○"}`;
-  const a = d.accel_g || [], g = d.gyro_dps || [];
-  ["ax", "ay", "az"].forEach((id, i) => ($(id).textContent = a[i] ?? "–"));
-  ["gx", "gy", "gz"].forEach((id, i) => ($(id).textContent = g[i] ?? "–"));
-  push(hist.dist, dist != null && dist >= 0 ? dist : null);
-  push(hist.volt, d.supply_volts ?? null);
-  spark($("spDist"), hist.dist, "#0ea5e9");
-  spark($("spVolt"), hist.volt, "#12a150");
-}
-function push(arr, v) { arr.push(v); if (arr.length > 120) arr.shift(); }
-function spark(cv, data, color) {
-  const dpr = devicePixelRatio || 1, w = cv.clientWidth, h = cv.clientHeight;
-  cv.width = w * dpr; cv.height = h * dpr;
-  const ctx = cv.getContext("2d");
-  ctx.scale(dpr, dpr);
-  const vals = data.filter((v) => v != null);
-  if (vals.length < 2) return;
-  let lo = Math.min(...vals), hi = Math.max(...vals);
-  if (hi - lo < 1e-6) { lo -= 1; hi += 1; }
-  ctx.strokeStyle = color; ctx.lineWidth = 2; ctx.beginPath();
-  let started = false;
-  data.forEach((v, i) => {
-    if (v == null) { started = false; return; }
-    const x = (i / 119) * w, y = h - 4 - ((v - lo) / (hi - lo)) * (h - 8);
-    started ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-    started = true;
-  });
-  ctx.stroke();
-  ctx.fillStyle = getComputedStyle(document.body).getPropertyValue("--tx-3");
-  ctx.font = "11px system-ui";
-  ctx.fillText(hi.toFixed(hi < 20 ? 2 : 0), 2, 11);
-  ctx.fillText(lo.toFixed(lo < 20 ? 2 : 0), 2, h - 2);
 }
 
 function chatAdd(text, me) {
@@ -720,7 +704,7 @@ function onOta(d) {
 }
 
 async function otaFlash(images) {
-  if (!net.ws) throw new Error("connect EVE via WiFi first (box at the top)");
+  if (!net.ws) throw new Error("connect EVE over WiFi first (choose WiFi next to Connect)");
   // Only the app goes over WiFi; bootloader and partition table need USB.
   const app = images.find((f) => f.offset === 0x10000)?.data;
   if (!app) throw new Error("no app image at 0x10000 (firmware.bin); a merged image at 0x0 only works over USB");
@@ -755,7 +739,7 @@ $("btnFlash").onclick = async () => {
     try {
       await otaFlash(images);
       $("fProg").style.width = "100%";
-      $("fState").textContent = "done: EVE restarts into the new firmware; press Connect via WiFi again in about 15 s";
+      $("fState").textContent = "done: EVE restarts into the new firmware; press Connect (WiFi) again in about 15 s";
       flog("update over WiFi done");
     } catch (e) {
       try { await send("#ota abort"); } catch {}
