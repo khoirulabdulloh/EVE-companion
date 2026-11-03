@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.4.2";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.5.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -277,8 +277,9 @@ function renderStatus(d) {
   // Ask Vision for its version once each time it comes online (the answer arrives as a "vision: {...}" line).
   if (d.vision && !state.vision.online) send(JSON.stringify({ cmd: "status" }));
   state.vision.online = d.vision;
+  state.vision.link = d.vision_link;  // "uart", "wifi" (UART link down) or "none"; missing before Main 0.5.0
   const vv = state.vision.version ? ", v" + state.vision.version : "";
-  pill("pVision", d.vision ? "ok" : "bad", d.vision ? "online" + vv : "offline");
+  pill("pVision", d.vision ? (d.vision_link === "wifi" ? "warn" : "ok") : "bad", d.vision ? "online" + visionVia() + vv : "offline");
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
   if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
@@ -408,14 +409,16 @@ function renderTest(d) {
   $("td-" + d.name).innerHTML = `${html} <span class="muted">${now()}</span>`;
 }
 
+function visionVia() { return state.vision.link === "wifi" ? " via WiFi (UART down)" : ""; }
 function onVision(d) {
   if (d.t === "status") {
     state.vision.version = d.version || "";  // empty: Vision firmware from before the version number
-    $("visionVer").textContent = d.version ? ", firmware v" + d.version : ", firmware without version";
-    if (state.vision.online) pill("pVision", "ok", "online" + (d.version ? ", v" + d.version : ""));
+    $("visionVer").textContent = (d.version ? ", firmware v" + d.version : ", firmware without version") + (d.slot ? " (" + d.slot + ")" : "");
+    if (state.vision.online) pill("pVision", state.vision.link === "wifi" ? "warn" : "ok", "online" + visionVia() + (d.version ? ", v" + d.version : ""));
     showBoardFirmware();
   } else if (d.t === "wifi") {
     state.vision.wifi = d;
+    if (d.ip) $("fVHost").placeholder = d.ip;  // target for updates over WiFi
     $("visionInfo").innerHTML = d.ip
       ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
       : `Vision is not on a WiFi network. Saved: ${d.ssids.length ? esc(d.ssids.join(", ")) : "none"}.`;
@@ -640,9 +643,13 @@ $("fBoard").onchange = () => {
   const b = BOARDS.find((x) => x.id === $("fBoard").value);
   $("fBoardInfo").textContent = b.id === "main"
     ? "Plug in the Main board's USB-UART port. Flashing keeps WiFi settings and expression images."
-    : "Plug in the Vision board's USB-UART (CH343) port, not the OTG webcam port. Flashing keeps faces and WiFi.";
+    : "Plug in the Vision board's USB-UART (CH343) port, not the OTG webcam port. Flashing keeps faces and WiFi. " +
+      "Vision 0.3.0 brings a new partition table (two app slots): flash it once over USB, after that WiFi works too.";
   showBoardFirmware();
+  showVia();
 };
+function showVia() { $("fVisionWifi").hidden = !($("fBoard").value === "vision" && $("fVia").value === "wifi"); }
+$("fVia").onchange = showVia;
 $("fBoard").onchange();
 $("fSource").onchange = () => {
   const files = $("fSource").value === "files";
@@ -724,10 +731,37 @@ async function otaFlash(images) {
   if (!a.ok) throw new Error(a.error || "update not accepted");
 }
 
+// Vision: one HTTP upload to its dashboard server (firmware/vision/src/web.cpp, /api/ota). Answers the slot.
+async function visionOtaFlash(images) {
+  const app = images.find((f) => f.offset === 0x10000)?.data;
+  if (!app) throw new Error("no app image at 0x10000 (firmware.bin)");
+  if (app[0] !== 0xE9) throw new Error("this is not an ESP32 app image");
+  if (!new TextDecoder("latin1").decode(app).includes("EVE Vision boot")) throw new Error("this is not EVE Vision firmware");
+  if (location.protocol === "https:") throw new Error("the Vision board only speaks http: open the dashboard from START_DASHBOARD.bat, not GitHub Pages");
+  const host = $("fVHost").value.trim() || $("fVHost").placeholder;
+  const auth = "Basic " + btoa(($("fVUser").value || "admin") + ":" + ($("fVPass").value || "admin"));
+  const x = await new Promise((resolve, reject) => {
+    const x = new XMLHttpRequest();
+    x.open("POST", `http://${host}/api/ota`);
+    x.setRequestHeader("Authorization", auth);
+    x.setRequestHeader("Content-Type", "application/octet-stream");
+    x.timeout = 300000;
+    x.upload.onprogress = (e) => { if (e.lengthComputable) $("fProg").style.width = (100 * e.loaded / e.total).toFixed(1) + "%"; };
+    x.onload = () => resolve(x);
+    x.onerror = () => reject(new Error(`no answer from http://${host}/ (address? same WiFi? Vision 0.3.0 or newer, flashed once over USB?)`));
+    x.ontimeout = () => reject(new Error("Vision took too long"));
+    x.send(app);
+  });
+  if (x.status === 401) throw new Error("wrong Vision login");
+  let j;
+  try { j = JSON.parse(x.responseText); } catch { throw new Error("HTTP " + x.status); }
+  if (!j.ok) throw new Error(j.msg || "update not accepted");
+  return j.msg;
+}
+
 $("btnFlash").onclick = async () => {
   const board = BOARDS.find((x) => x.id === $("fBoard").value);
   const overWifi = $("fVia").value === "wifi";
-  if (overWifi && board.id !== "main") return alert("Over WiFi only the Main board can be updated.");
   if (!overWifi && !("serial" in navigator)) return alert("Flashing over USB needs Chrome or Edge on a PC.");
   let images;
   try { images = await collectImages(); } catch (e) { return alert(e.message); }
@@ -737,12 +771,17 @@ $("btnFlash").onclick = async () => {
     $("fProg").style.width = "0";
     $("fState").textContent = "sending over WiFi…";
     try {
-      await otaFlash(images);
+      if (board.id === "main") {
+        await otaFlash(images);
+        $("fState").textContent = "done: EVE restarts into the new firmware; press Connect (WiFi) again in about 15 s";
+      } else {
+        const slot = await visionOtaFlash(images);
+        $("fState").textContent = `done: Vision restarts into ${slot}; it is back in about 10 s`;
+      }
       $("fProg").style.width = "100%";
-      $("fState").textContent = "done: EVE restarts into the new firmware; press Connect (WiFi) again in about 15 s";
       flog("update over WiFi done");
     } catch (e) {
-      try { await send("#ota abort"); } catch {}
+      if (board.id === "main") try { await send("#ota abort"); } catch {}
       $("fState").textContent = "failed: " + e.message;
       flog("ERROR: " + e.message);
     } finally {

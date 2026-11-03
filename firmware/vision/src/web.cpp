@@ -3,16 +3,21 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <unistd.h>
 
 #include "cJSON.h"
 #include "config.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_random.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "faces.h"
+#include "link.h"
 #include "mbedtls/base64.h"
 #include "stream.h"
+#include "version.h"
 #include "vision.h"
 
 #if __has_include("secrets.h")
@@ -97,6 +102,8 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_AddNumberToObject(j, "stream_port", STREAM_PORT);
   cJSON_AddStringToObject(j, "enroll", faces_enroll_message().c_str());
   cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
+  cJSON_AddStringToObject(j, "version", EVE_VISION_VERSION);
+  cJSON_AddStringToObject(j, "slot", esp_ota_get_running_partition()->label);
   cJSON *people = cJSON_AddArrayToObject(j, "people");
   for (const auto &p : faces_list()) {
     cJSON *o = cJSON_CreateObject();
@@ -174,6 +181,90 @@ static esp_err_t mjpeg_handler(httpd_req_t *req) {
   return ESP_OK;
 }
 
+// The EVE dashboard (another origin, e.g. http://localhost:8780) sends updates here, so /api/ota answers CORS.
+static void allow_dashboard(httpd_req_t *req) { httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*"); }
+
+static esp_err_t ota_preflight_handler(httpd_req_t *req) {
+  allow_dashboard(req);
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "POST");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Authorization, Content-Type");
+  httpd_resp_set_hdr(req, "Access-Control-Allow-Private-Network", "true");
+  httpd_resp_set_status(req, "204 No Content");
+  return httpd_resp_send(req, nullptr, 0);
+}
+
+static void restart_cb(void *) { esp_restart(); }
+
+// Firmware update over WiFi: the request body is the app image (firmware.bin). It goes to the other app
+// slot (partitions.csv); the board restarts into it, and keeps running the old one if the image is bad.
+static esp_err_t ota_handler(httpd_req_t *req) {
+  allow_dashboard(req);
+  if (!authorized(req)) return ESP_OK;
+  const esp_partition_t *part = esp_ota_get_next_update_partition(nullptr);
+  if (!part) return send_result(req, false, "No second app slot: flash the OTA partition table over USB once");
+  if (req->content_len == 0 || req->content_len > part->size) return send_result(req, false, "Bad image size");
+  esp_ota_handle_t ota;
+  if (esp_ota_begin(part, OTA_WITH_SEQUENTIAL_WRITES, &ota) != ESP_OK) return send_result(req, false, "OTA begin failed");
+  ESP_LOGI(TAG, "ota: receiving %u bytes into %s", (unsigned)req->content_len, part->label);
+  const size_t kChunk = 4096;
+  char *buf = (char *)malloc(kChunk);
+  size_t left = req->content_len;
+  int timeouts = 0;
+  esp_err_t err = buf ? ESP_OK : ESP_ERR_NO_MEM;
+  while (err == ESP_OK && left > 0) {
+    const int n = httpd_req_recv(req, buf, left < kChunk ? left : kChunk);
+    if (n == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts < 5) continue;
+    if (n <= 0) {
+      err = ESP_FAIL;
+      break;
+    }
+    timeouts = 0;
+    err = esp_ota_write(ota, buf, n);  // the first write also checks that the image is for this chip
+    left -= n;
+  }
+  free(buf);
+  if (err != ESP_OK) {
+    esp_ota_abort(ota);
+    ESP_LOGW(TAG, "ota: stopped (%s)", left ? "image incomplete" : esp_err_to_name(err));
+    send_result(req, false, left ? "Image incomplete or not for this board" : "Flash write failed");
+    return ESP_FAIL;  // closes the connection: the rest of the body is not read
+  }
+  err = esp_ota_end(ota);  // checks the whole image
+  if (err == ESP_OK) err = esp_ota_set_boot_partition(part);
+  if (err != ESP_OK) {
+    ESP_LOGW(TAG, "ota: rejected (%s)", esp_err_to_name(err));
+    return send_result(req, false, err == ESP_ERR_OTA_VALIDATE_FAILED ? "Not a valid firmware image" : "Could not switch slots");
+  }
+  send_result(req, true, part->label);
+  ESP_LOGI(TAG, "ota: done, restarting into %s", part->label);
+  esp_timer_create_args_t t = {};  // restart once the answer went out
+  t.callback = restart_cb;
+  t.name = "ota_restart";
+  esp_timer_handle_t timer;
+  if (esp_timer_create(&t, &timer) == ESP_OK) esp_timer_start_once(timer, 1000 * 1000);
+  return ESP_OK;
+}
+
+// WiFi link to the Main board, used when the UART link is down (link.h). Main logs in with the dashboard
+// user and password; the handshake is checked here, the messages are handled by link.cpp.
+static esp_err_t link_handler(httpd_req_t *req) {
+  if (req->method == HTTP_GET) {  // handshake
+    char got[128];
+    if (httpd_req_get_hdr_value_str(req, "Authorization", got, sizeof(got)) != ESP_OK || strcmp(got, s_auth) != 0) {
+      ESP_LOGW(TAG, "WiFi link: wrong login, closing");
+      return ESP_FAIL;
+    }
+    link_wifi_open(req->handle, httpd_req_to_sockfd(req));
+    return ESP_OK;
+  }
+  return link_wifi_frame(req);
+}
+
+static void on_close(httpd_handle_t, int fd) {
+  link_wifi_closed(fd);
+  close(fd);
+}
+
 static void add(httpd_handle_t h, const char *uri, httpd_method_t method, esp_err_t (*fn)(httpd_req_t *)) {
   httpd_uri_t u = {};
   u.uri = uri;
@@ -193,6 +284,8 @@ void web_start() {
 
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.server_port = WEB_PORT;
+  cfg.max_uri_handlers = 12;
+  cfg.close_fn = on_close;
   httpd_handle_t web = nullptr;
   if (httpd_start(&web, &cfg) != ESP_OK) {
     ESP_LOGE(TAG, "dashboard server failed to start");
@@ -204,6 +297,14 @@ void web_start() {
   add(web, "/api/forget", HTTP_POST, forget_handler);
   add(web, "/api/forget_all", HTTP_POST, forget_all_handler);
   add(web, "/api/stream", HTTP_POST, stream_toggle_handler);
+  add(web, "/api/ota", HTTP_POST, ota_handler);
+  add(web, "/api/ota", HTTP_OPTIONS, ota_preflight_handler);
+  httpd_uri_t link = {};
+  link.uri = "/link";
+  link.method = HTTP_GET;
+  link.handler = link_handler;
+  link.is_websocket = true;
+  httpd_register_uri_handler(web, &link);
 
   httpd_config_t scfg = HTTPD_DEFAULT_CONFIG();
   scfg.server_port = STREAM_PORT;

@@ -270,10 +270,16 @@ void loop() {
 
 String connectedSsid() { return WiFi.status() == WL_CONNECTED ? WiFi.SSID() : String(); }
 
-bool findBackend(String& host, uint16_t& port, bool& viaMdns) {
+bool mdnsReady() {
   static bool mdnsStarted = false;
   if (!mdnsStarted) mdnsStarted = MDNS.begin(kMdnsName);
-  const int found = mdnsStarted ? MDNS.queryService("eve", "tcp") : 0;
+  return mdnsStarted;
+}
+
+IPAddress findHost(const char* name) { return mdnsReady() ? MDNS.queryHost(name, 1000) : IPAddress(); }
+
+bool findBackend(String& host, uint16_t& port, bool& viaMdns) {
+  const int found = mdnsReady() ? MDNS.queryService("eve", "tcp") : 0;
   for (int i = 0; i < found; i++) {
     // An answer can come without the address and port records (seen with a Windows PC: 0.0.0.0:0);
     // then ask for the host name's address, and skip the answer if there is still none.

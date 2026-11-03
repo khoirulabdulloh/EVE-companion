@@ -36,3 +36,4 @@
 
 #define WEB_PORT 80
 #define STREAM_PORT 81
+#define MDNS_NAME "eve-vision"  // eve-vision.local, plus the _evevision._tcp service Main looks for

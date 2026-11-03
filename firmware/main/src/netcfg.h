@@ -42,6 +42,8 @@ String connectedSsid();  // empty when not connected
 // Backend address: asks mDNS first (blocks up to about 3 s), then falls back to the saved address.
 // Returns false when neither is known. viaMdns tells which one it was.
 bool findBackend(String& host, uint16_t& port, bool& viaMdns);
+// Address of <name>.local by mDNS (blocks up to 1 s); 0.0.0.0 when nobody answers.
+IPAddress findHost(const char* name);
 
 // Changes are stored at once. A new network is used on the next connect.
 // addNetwork replaces a saved network with the same SSID; when the list is full the oldest is dropped.

@@ -14,6 +14,8 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 - **Dashboard:** `http://<board-ip>/`, HTTP basic auth. Shows who is in view, toggles the preview, enrolls samples, deletes one person or everyone.
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
+- **WiFi link (fallback):** when Main gets no heartbeat over UART for 3 s, it opens a WebSocket to `ws://<board>/link` (same dashboard login) and the same JSON lines run over it. Events and heartbeats always go out on UART and, while Main is connected, on the WebSocket too; Main uses the UART copy whenever UART works and closes the WebSocket once UART heartbeats are back. Main finds the board by the `ip` in its heartbeats, else by mDNS (`eve-vision.local`, service `_evevision._tcp`).
+- **Update over WiFi (OTA):** `POST /api/ota` with the app image (`firmware.bin`) as body, dashboard login. It goes to the other app slot; the board answers `{"ok":true,"msg":"app1"}` and restarts into it, or keeps the running one if the image is bad. The dashboard's Flash page does this (Via: WiFi, board Vision). `{"cmd":"status"}` and `/api/status` show the running `slot`.
 
 Without `src/secrets.h` the board starts its own access point `EVE-Vision` (password `eve-setup`) and the dashboard is at `http://192.168.4.1/` with user `admin`, password `admin`. WiFi networks added on the Main board from the web dashboard are passed to Vision over the link and stored (up to 5), so Vision joins the same networks; `WIFI_SSID` in `src/secrets.h` is one more network. Copy `src/secrets.example.h` to `src/secrets.h` to set your own dashboard password. The dashboard uses plain HTTP, so keep it on a trusted network.
 
@@ -35,11 +37,26 @@ From PowerShell. ESP-IDF's component manager unpacks components inside the proje
 
 `components/usb_device_uvc` is a vendored copy of Espressif's component, patched so PlatformIO compiles it (see its CMakeLists.txt).
 
+## Partition table (8 MB, `partitions.csv`)
+
+| Name | Offset | Size | Use |
+|---|---|---|---|
+| nvs | 0x9000 | 24 KB | WiFi networks |
+| phy_init | 0xf000 | 4 KB | |
+| app0 | 0x10000 | 3.4 MB | firmware slot 1 |
+| app1 | 0x380000 | 3.4 MB | firmware slot 2 (OTA) |
+| otadata | 0x6f0000 | 8 KB | which slot boots |
+| storage | 0x700000 | 1 MB | enrolled faces (FAT) |
+
+Before 0.3.0 one 7 MB `factory` app filled 0x10000 to 0x700000. `nvs` and `storage` kept their offsets and sizes, so upgrading keeps the saved WiFi networks and enrolled faces. The new table must be flashed once over USB (`build.ps1 -t upload --upload-port COM7`, or the dashboard's Flash page via USB), which also writes `ota_data_initial.bin` at 0x6f0000; after that updates can go over WiFi. A USB flash always starts the board from app0 again.
+
+Space is tight: firmware 0.3.0 is 3,555,595 bytes, 98.6% of a 3,604,480-byte slot (about 48 KB free). The face models are about 1.5 MB of that (embedded as rodata). If the app outgrows the slot, move the models to their own flash partitions (`HUMAN_FACE_*_MODEL_IN_FLASH_PARTITION` in the esp-dl components): both slots then share one copy and each app shrinks to about 2 MB.
+
 To wipe all enrolled faces from flash completely: `pio pkg exec -p tool-esptoolpy -- esptool.py erase_region 0x700000 0x100000` (see `partitions.csv`).
 
 ## UART protocol
 
-UART1, 115200 8N1, 3.3 V. Vision TX = GPIO 42 to Main RX, Vision RX = GPIO 41 from Main TX (pins in `hardware/pinout.md`). One JSON object per line, ending with `\n`.
+UART1, 115200 8N1, 3.3 V (the same lines also run over the WiFi link above). Vision TX = GPIO 42 to Main RX, Vision RX = GPIO 41 from Main TX (pins in `hardware/pinout.md`). One JSON object per line, ending with `\n`.
 
 Vision to Main:
 
@@ -48,7 +65,7 @@ Vision to Main:
 | `{"t":"face","id":"ahmed","conf":0.82,"x":0.41,"y":0.58}` | A face is in view, at most every 200 ms. `id` is `"unknown"` below the match threshold. `x`, `y` are the face centre, 0..1 from the top-left of the image. |
 | `{"t":"lost"}` | No face for 1 s. |
 | `{"t":"enrolled","id":"ahmed","ok":true}` | An enrollment sample was stored (or failed). |
-| `{"t":"hb","up":123,"people":3,"stream":false}` | Heartbeat, every second. Main should treat about 3 s without one as "Vision offline". |
+| `{"t":"hb","up":123,"people":3,"stream":false,"ip":"192.168.1.23"}` | Heartbeat, every second. Main treats about 3 s without one as "Vision offline" on that link. `ip` is the board's WiFi address (empty when not on a network), for the WiFi link. |
 | `{"t":"ack","cmd":"forget","ok":true}` | Reply to a command. |
 | `{"t":"people","ids":["ahmed","sara"]}` | Reply to `list`. |
 | `{"t":"pong"}` / `{"t":"err","msg":"..."}` | Reply to `ping` / bad input. |

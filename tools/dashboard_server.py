@@ -49,7 +49,9 @@ BOARDS = {
         # build.ps1 builds a mirror in C:\pio\eve-vision.
         "build_dirs": [r"C:\pio\eve-vision\.pio\build\eve_vision" if WINDOWS else "",
                        os.path.join(ROOT, "firmware", "vision", ".pio", "build", "eve_vision")],
-        "images": [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("firmware.bin", 0x10000)],
+        # ota_data_initial.bin resets the OTA slot choice (partitions.csv), so a USB flash boots app0.
+        "images": [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("ota_data_initial.bin", 0x6F0000),
+                   ("firmware.bin", 0x10000)],
     },
 }
 

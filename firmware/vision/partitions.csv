@@ -1,5 +1,9 @@
 # Name,   Type, SubType, Offset,   Size
+# Two app slots for updates over WiFi (OTA). nvs (WiFi networks) and storage (enrolled faces) keep the
+# offsets and sizes of the old single-app table, so an upgrade keeps both.
 nvs,      data, nvs,     0x9000,   0x6000
 phy_init, data, phy,     0xf000,   0x1000
-factory,  app,  factory, 0x10000,  0x6F0000
+app0,     app,  ota_0,   0x10000,  0x370000
+app1,     app,  ota_1,   0x380000, 0x370000
+otadata,  data, ota,     0x6F0000, 0x2000
 storage,  data, fat,     0x700000, 0x100000

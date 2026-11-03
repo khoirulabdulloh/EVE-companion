@@ -2,12 +2,14 @@
 
 #include <cstring>
 
+#include "config.h"
 #include "esp_event.h"
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
+#include "mdns.h"
 #include "nvs.h"
 
 #if __has_include("secrets.h")
@@ -135,6 +137,12 @@ void wifi_start() {
     ESP_LOGI(TAG, "no WiFi saved: access point %s, dashboard: http://192.168.4.1/", AP_SSID);
   }
   ESP_ERROR_CHECK(esp_wifi_start());
+  // eve-vision.local, and the service Main looks for when the UART link is down.
+  if (mdns_init() == ESP_OK) {
+    mdns_hostname_set(MDNS_NAME);
+    mdns_instance_name_set("EVE Vision");
+    mdns_service_add(nullptr, "_evevision", "_tcp", WEB_PORT, nullptr, 0);
+  }
 }
 
 bool wifi_add(const char *ssid, const char *pass) {

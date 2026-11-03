@@ -1,12 +1,14 @@
 #include "link.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "cJSON.h"
 #include "config.h"
 #include "driver/uart.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
 #include "esp_timer.h"
 #include "faces.h"
 #include "freertos/FreeRTOS.h"
@@ -20,15 +22,35 @@ static const char *TAG = "link";
 static const uart_port_t PORT = UART_NUM_1;      // link to the Main board
 static const uart_port_t USB_PORT = UART_NUM_0;  // USB-UART (CH343): same commands for a PC, logs share the line
 static SemaphoreHandle_t s_tx_lock;
+static httpd_handle_t s_ws_server = nullptr;  // WiFi link to Main (/link), one connection at a time
+static int s_ws_fd = -1;                      // its socket, -1 = none; changed with s_tx_lock held
 
-static void send_to(uart_port_t port, const char *json) {
+enum Chan { CH_USB, CH_MAIN, CH_WIFI };  // where a command came from, so the answer goes back there
+
+static void send_to(Chan ch, const char *json) {
   xSemaphoreTake(s_tx_lock, portMAX_DELAY);
-  uart_write_bytes(port, json, strlen(json));
-  uart_write_bytes(port, "\n", 1);
+  if (ch == CH_WIFI) {
+    if (s_ws_fd >= 0) {
+      httpd_ws_frame_t f = {};
+      f.final = true;
+      f.type = HTTPD_WS_TYPE_TEXT;
+      f.payload = (uint8_t *)json;
+      f.len = strlen(json);
+      if (httpd_ws_send_frame_async(s_ws_server, s_ws_fd, &f) != ESP_OK) s_ws_fd = -1;
+    }
+  } else {
+    const uart_port_t port = ch == CH_USB ? USB_PORT : PORT;
+    uart_write_bytes(port, json, strlen(json));
+    uart_write_bytes(port, "\n", 1);
+  }
   xSemaphoreGive(s_tx_lock);
 }
 
-static void send_line(const char *json) { send_to(PORT, json); }
+// Events and heartbeats go to Main on both links; Main ignores the WiFi copy while UART works.
+static void send_line(const char *json) {
+  send_to(CH_MAIN, json);
+  send_to(CH_WIFI, json);
+}
 
 // Names are restricted by faces_valid_name(), so they need no JSON escaping.
 void link_send_face(const char *id, float conf, float x, float y) {
@@ -45,13 +67,13 @@ void link_send_enroll_result(const char *id, bool ok) {
   send_line(buf);
 }
 
-static void send_ack(uart_port_t port, const char *cmd, bool ok) {
+static void send_ack(Chan port, const char *cmd, bool ok) {
   char buf[96];
   snprintf(buf, sizeof(buf), "{\"t\":\"ack\",\"cmd\":\"%s\",\"ok\":%s}", cmd, ok ? "true" : "false");
   send_to(port, buf);
 }
 
-static void send_json(uart_port_t port, cJSON *out) {
+static void send_json(Chan port, cJSON *out) {
   char *s = cJSON_PrintUnformatted(out);
   send_to(port, s);
   cJSON_free(s);
@@ -59,7 +81,7 @@ static void send_json(uart_port_t port, cJSON *out) {
 }
 
 // Replies go back on the port the command came from.
-static void handle_line(uart_port_t from, const char *line) {
+static void handle_line(Chan from, const char *line) {
   cJSON *msg = cJSON_Parse(line);
   const cJSON *cmd = msg ? cJSON_GetObjectItem(msg, "cmd") : nullptr;
   if (!cJSON_IsString(cmd)) {
@@ -94,6 +116,7 @@ static void handle_line(uart_port_t from, const char *line) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "t", "status");
     cJSON_AddStringToObject(out, "version", EVE_VISION_VERSION);
+    cJSON_AddStringToObject(out, "slot", esp_ota_get_running_partition()->label);
     cJSON_AddBoolToObject(out, "present", v.present);
     cJSON_AddNumberToObject(out, "faces", v.count);
     cJSON_AddStringToObject(out, "id", v.name.c_str());
@@ -132,6 +155,7 @@ static void handle_line(uart_port_t from, const char *line) {
 
 static void rx_task(void *arg) {
   const uart_port_t port = (uart_port_t)(intptr_t)arg;
+  const Chan from = port == USB_PORT ? CH_USB : CH_MAIN;
   char line[256];
   size_t len = 0;
   bool overflow = false;
@@ -142,9 +166,9 @@ static void rx_task(void *arg) {
     if (ch == '\n') {
       line[len] = 0;
       if (overflow) {
-        send_to(port, "{\"t\":\"err\",\"msg\":\"line too long\"}");
+        send_to(from, "{\"t\":\"err\",\"msg\":\"line too long\"}");
       } else if (len > 0 && line[0] == '{') {  // ignore anything that is not a JSON command
-        handle_line(port, line);
+        handle_line(from, line);
       }
       len = 0;
       overflow = false;
@@ -158,12 +182,56 @@ static void rx_task(void *arg) {
 
 static void heartbeat_task(void *) {
   for (;;) {
-    char buf[96];
-    snprintf(buf, sizeof(buf), "{\"t\":\"hb\",\"up\":%lld,\"people\":%d,\"stream\":%s}",
-             esp_timer_get_time() / 1000000, (int)faces_list().size(), stream_enabled() ? "true" : "false");
+    // "ip" lets Main reach this board over WiFi later, should the UART link fail.
+    char buf[128];
+    snprintf(buf, sizeof(buf), "{\"t\":\"hb\",\"up\":%lld,\"people\":%d,\"stream\":%s,\"ip\":\"%s\"}",
+             esp_timer_get_time() / 1000000, (int)faces_list().size(), stream_enabled() ? "true" : "false",
+             wifi_ip().c_str());
     send_line(buf);
     vTaskDelay(pdMS_TO_TICKS(HEARTBEAT_MS));
   }
+}
+
+void link_wifi_open(httpd_handle_t server, int fd) {
+  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+  s_ws_server = server;
+  s_ws_fd = fd;  // a new Main connection replaces an old one
+  xSemaphoreGive(s_tx_lock);
+  ESP_LOGI(TAG, "Main connected over WiFi (socket %d)", fd);
+}
+
+void link_wifi_closed(int fd) {
+  xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+  const bool was = s_ws_fd == fd;
+  if (was) s_ws_fd = -1;
+  xSemaphoreGive(s_tx_lock);
+  if (was) ESP_LOGI(TAG, "Main left the WiFi link");
+}
+
+// One WebSocket message from Main: one or more command lines.
+esp_err_t link_wifi_frame(httpd_req_t *req) {
+  httpd_ws_frame_t f = {};
+  if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK || f.len > 1024) return ESP_FAIL;  // ESP_FAIL closes it
+  char *buf = (char *)malloc(f.len + 1);
+  if (!buf) return ESP_FAIL;
+  f.payload = (uint8_t *)buf;
+  if (f.len && httpd_ws_recv_frame(req, &f, f.len) != ESP_OK) {
+    free(buf);
+    return ESP_FAIL;
+  }
+  buf[f.len] = 0;
+  if (f.type == HTTPD_WS_TYPE_TEXT) {
+    char *save = nullptr;
+    for (char *line = strtok_r(buf, "\r\n", &save); line; line = strtok_r(nullptr, "\r\n", &save)) {
+      if (strlen(line) >= 256) {
+        send_to(CH_WIFI, "{\"t\":\"err\",\"msg\":\"line too long\"}");
+      } else if (line[0] == '{') {
+        handle_line(CH_WIFI, line);
+      }
+    }
+  }
+  free(buf);
+  return ESP_OK;
 }
 
 void link_init() {

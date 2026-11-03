@@ -689,9 +689,16 @@ bool testOne(const String& name, JsonObject r) {
     String answer;
     JsonDocument v;
     ok = vision::request("{\"cmd\":\"status\"}", "status", answer, 2000) && !deserializeJson(v, answer);
-    if (ok) r["version"] = v["version"] | "";
-    detail = ok ? String("answered, firmware ") + (v["version"] | "without version")
-                : vision::isOnline() ? "online but no status answer in 2 s" : "no answer (offline: check the UART wiring)";
+    r["link"] = vision::linkVia();
+    if (ok) {
+      r["version"] = v["version"] | "";
+      r["slot"] = v["slot"] | "";
+    }
+    const bool viaWifi = strcmp(vision::linkVia(), "wifi") == 0;
+    detail = ok ? String("answered over ") + (viaWifi ? "WiFi (UART link down)" : "UART") + ", firmware " +
+                      (v["version"] | "without version")
+                : vision::isOnline() ? "online but no status answer in 2 s"
+                                     : "no answer (offline: check the UART wiring, or Vision's WiFi)";
   } else if (name == "mic" && !audioBusy) {
     float rms;
     int peak;
@@ -870,6 +877,7 @@ void runDashboardCommand(String cmd) {
     doc["backend"] = backend::isConnected();
     doc["conversation"] = backend::inConversation();
     doc["vision"] = vision::isOnline();
+    doc["vision_link"] = vision::linkVia();
     doc["backend_addr"] = backend::address();
     if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
     doc["wifi_clients"] = console::clients();
