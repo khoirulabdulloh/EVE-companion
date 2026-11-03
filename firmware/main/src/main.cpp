@@ -975,8 +975,28 @@ void onBackendMessage(const char* kind, JsonObjectConst msg) {
   }
 }
 
+// "#vision ip [addr|clear]": the address Vision connects to for the TCP link, for networks that block mDNS.
+// No address = this board's own IP; "clear" = back to mDNS. Goes over the link in use (UART or TCP); with no
+// link, send {"cmd":"main_ip","ip":"..."} to Vision over its USB port instead (firmware/vision/README.md).
+void runVisionIpCommand(String arg) {
+  arg.trim();
+  if (arg.isEmpty()) arg = WiFi.localIP().toString();
+  if (arg == "clear") arg = "";
+  if (!vision::isOnline()) {
+    Console.println("@vision {\"error\":\"Vision offline: send main_ip over the Vision USB port\"}");
+    return;
+  }
+  JsonDocument doc;
+  doc["cmd"] = "main_ip";
+  doc["ip"] = arg;
+  String json;
+  serializeJson(doc, json);
+  vision::send(json.c_str());  // Vision answers {"t":"ack","cmd":"main_ip","ok":...}
+  Console.printf("@vision {\"main_ip\":\"%s\"}\n", arg.c_str());
+}
+
 // Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
-// "#profile", plus the network commands above. Each answer is one line: "@tag " + JSON.
+// "#profile", "#vision ip", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
@@ -993,6 +1013,8 @@ void runDashboardCommand(String cmd) {
     doc["vision"] = vision::isOnline();
     doc["vision_link"] = vision::linkVia();
     doc["vision_ip"] = vision::ip();
+    doc["vision_sessions"] = vision::tcpSessions();
+    doc["vision_last_drop"] = vision::lastDrop();
     doc["backend_addr"] = backend::address();
     if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
     doc["wifi_clients"] = console::clients();
@@ -1049,6 +1071,8 @@ void runDashboardCommand(String cmd) {
     runNameCommand(cmd.substring(4));
   } else if (cmd == "profile" || cmd.startsWith("profile ")) {
     runProfileCommand(cmd.substring(7));
+  } else if (cmd == "vision ip" || cmd.startsWith("vision ip ")) {
+    runVisionIpCommand(cmd.substring(9));
   } else {
     Console.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }

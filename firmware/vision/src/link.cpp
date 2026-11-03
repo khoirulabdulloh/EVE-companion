@@ -37,6 +37,11 @@ static SemaphoreHandle_t s_tx_lock;
 static httpd_handle_t s_ws_server = nullptr;  // WiFi link to Main (/link), one connection at a time
 static int s_ws_fd = -1;                      // its socket, -1 = none; changed with s_tx_lock held
 static int s_tcp_fd = -1;  // TCP link to Main's link server, -1 = none; changed with s_tx_lock held
+static int s_tcp_sessions = 0;           // sessions Main accepted since boot
+static const char *s_tcp_last = "never";  // why the last session ended
+
+static uint32_t nvs_ip(const char *key);
+static bool set_manual_main_ip(const char *ip);
 
 enum Chan { CH_USB, CH_MAIN, CH_WIFI, CH_TCP };  // where a command came from, so the answer goes back there
 
@@ -140,6 +145,9 @@ static void handle_line(Chan from, const char *line) {
     cJSON_AddNumberToObject(out, "conf", v.similarity);
     cJSON_AddNumberToObject(out, "fps", v.fps);
     cJSON_AddBoolToObject(out, "stream", stream_enabled());
+    cJSON_AddNumberToObject(out, "link_sessions", s_tcp_sessions);
+    cJSON_AddStringToObject(out, "link_last", s_tcp_last);
+    cJSON_AddBoolToObject(out, "main_ip_manual", nvs_ip("manual") != 0);
     cJSON_AddStringToObject(out, "enroll", faces_enroll_message().c_str());
     cJSON *people = cJSON_AddArrayToObject(out, "people");
     for (const auto &p : faces_list()) {
@@ -156,6 +164,9 @@ static void handle_line(Chan from, const char *line) {
   } else if (strcmp(c, "wifi_remove") == 0) {
     const cJSON *ssid = cJSON_GetObjectItem(msg, "ssid");
     send_ack(from, c, cJSON_IsString(ssid) && wifi_remove(ssid->valuestring));
+  } else if (strcmp(c, "main_ip") == 0) {  // Main's address for the TCP link; "" = find it by mDNS
+    const cJSON *ip = cJSON_GetObjectItem(msg, "ip");
+    send_ack(from, c, cJSON_IsString(ip) && set_manual_main_ip(ip->valuestring));
   } else if (strcmp(c, "wifi_list") == 0) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "t", "wifi");
@@ -209,25 +220,33 @@ static void heartbeat_task(void *) {
   }
 }
 
-// ---- TCP link: this board is the client of Main's link server (Main 0.8.0+). Main is found by mDNS
-// (_evelink._tcp, else eve.local) or by the address of the last good session, kept in NVS.
+// ---- TCP link: this board is the client of Main's link server (Main 0.8.0+). Main's address: the one set
+// by {"cmd":"main_ip"} (for networks that block mDNS), else the last good session's, else mDNS
+// (_evelink._tcp, then eve.local). Both addresses are kept in NVS ("link": "manual", "ip").
 
-static uint32_t cached_main_ip() {
+static uint32_t nvs_ip(const char *key) {  // 0 = none
   nvs_handle_t h;
   uint32_t ip = 0;
   if (nvs_open("link", NVS_READONLY, &h) == ESP_OK) {
-    nvs_get_u32(h, "ip", &ip);
+    nvs_get_u32(h, key, &ip);
     nvs_close(h);
   }
   return ip;
 }
 
-static void cache_main_ip(uint32_t ip) {
+static void set_nvs_ip(const char *key, uint32_t ip) {
   nvs_handle_t h;
-  if (cached_main_ip() == ip || nvs_open("link", NVS_READWRITE, &h) != ESP_OK) return;
-  nvs_set_u32(h, "ip", ip);
+  if (nvs_ip(key) == ip || nvs_open("link", NVS_READWRITE, &h) != ESP_OK) return;
+  nvs_set_u32(h, key, ip);
   nvs_commit(h);
   nvs_close(h);
+}
+
+static bool set_manual_main_ip(const char *ip) {  // "" clears it; takes effect on the next connect
+  in_addr a = {};
+  if (ip[0] && inet_aton(ip, &a) == 0) return false;
+  set_nvs_ip("manual", ip[0] ? a.s_addr : 0);
+  return true;
 }
 
 static uint32_t find_main_ip(uint16_t *port) {  // blocks up to about 4 s; 0 = not found
@@ -289,12 +308,19 @@ static bool run_session(int s, uint32_t ip) {
   int64_t last_rx = esp_timer_get_time();
   char line[256];
   size_t len = 0;
+  s_tcp_last = sent ? "?" : "send failed";
   while (sent) {
     const int n = recv(s, buf, sizeof(buf), 0);
     const int64_t now = esp_timer_get_time();
-    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) break;  // closed or failed
+    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK)) {
+      s_tcp_last = !accepted ? "refused (token?)" : n == 0 ? "closed by Main" : "socket error";
+      break;
+    }
     if (n < 0) {
-      if (now - last_rx > LINK_DROP_MS * 1000LL) break;
+      if (now - last_rx > LINK_DROP_MS * 1000LL) {
+        s_tcp_last = "no data from Main for 5 s";
+        break;
+      }
       continue;
     }
     last_rx = now;
@@ -309,7 +335,8 @@ static bool run_session(int s, uint32_t ip) {
       len = 0;
       if (strstr(line, "\"t\":\"hello\"")) {
         accepted = true;
-        cache_main_ip(ip);
+        s_tcp_sessions++;
+        set_nvs_ip("ip", ip);
         ESP_LOGI(TAG, "TCP link to Main up (" IPSTR ")", IP2STR((esp_ip4_addr_t *)&ip));
       } else if (line[0] == '{' && !strstr(line, "\"t\":\"hb\"")) {  // Main's heartbeat only keeps it alive
         handle_line(CH_TCP, line);
@@ -329,15 +356,16 @@ static void tcp_task(void *) {
   for (;;) {
     if (!wifi_ip().empty()) {
       uint16_t port = MAIN_LINK_PORT;
-      uint32_t ip = cached_main_ip();
+      const uint32_t manual = nvs_ip("manual");
+      uint32_t ip = manual ? manual : nvs_ip("ip");
       int s = ip ? connect_to(ip, port) : -1;
-      if (s < 0) {  // cached address gone or never known: ask mDNS
+      if (s < 0 && !manual) {  // cached address gone or never known: ask mDNS
         ip = find_main_ip(&port);
         s = ip ? connect_to(ip, port) : -1;
       }
       if (s >= 0) {
         if (run_session(s, ip)) backoff_ms = 1000;
-        ESP_LOGW(TAG, "TCP link to Main closed, reconnecting");
+        ESP_LOGW(TAG, "TCP link to Main closed (%s), reconnecting", s_tcp_last);
       }
     }
     vTaskDelay(pdMS_TO_TICKS(backoff_ms));

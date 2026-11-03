@@ -25,6 +25,8 @@ void printStatus();
 bool isOnline();        // heartbeat seen within the last 3 s, over either transport
 const char* linkVia();  // transport in use: "uart", "tcp" or "none"
 const String& ip();     // Vision's WiFi address (TCP link or heartbeat); empty when unknown
+uint32_t tcpSessions();  // TCP logins since boot (a count above 1 means the link reconnected)
+const String& lastDrop();  // why the TCP link last closed, e.g. "no heartbeat for 5 s"; empty = never
 // Sends a command and waits (blocking, running loop()) for an answer line with "t":type.
 bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs);
 const Face& face();  // latest face event

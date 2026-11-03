@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.6.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.6.2";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -260,6 +260,7 @@ function onJson(tag, d) {
   else if (tag === "ota") onOta(d);
   else if (tag === "name") renderName(d);
   else if (tag === "profile") renderProfile(d);
+  else if (tag === "vision") event(d.error ? "Vision address: " + d.error : "Vision address sent: " + (d.main_ip || "cleared (mDNS)"));
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
 
@@ -274,6 +275,13 @@ function renderStatus(d) {
   $("tBackend").textContent = d.backend ? (d.conversation ? "talking" : "connected") : "offline";
   $("tBackendAddr").textContent = d.backend_addr || "not found yet";
   pill("pBackend", d.backend ? "ok" : d.backend_addr ? "warn" : "bad", d.backend ? (d.conversation ? "in conversation" : "connected") : d.backend_addr ? "connecting" : "not found");
+  // Vision link (Main 0.8.1+): transport, Vision's IP, TCP sessions since boot (more than 1 = reconnected).
+  $("tVLink").textContent = !d.vision ? "offline" : d.vision_link === "uart" ? "UART" : d.vision_link === "tcp" ? "TCP (WiFi)" : d.vision_link || "–";
+  const vSub = [d.vision_ip || "IP unknown"];
+  if (d.vision_sessions !== undefined) vSub.push(d.vision_sessions + " TCP session" + (d.vision_sessions === 1 ? "" : "s"));
+  if (d.vision_last_drop) vSub.push("last close: " + d.vision_last_drop);
+  $("tVLinkSub").textContent = vSub.join(" · ");
+  $("tVLinkSub").title = $("tVLinkSub").textContent;
   // Ask Vision for its version once each time it comes online (the answer arrives as a "vision: {...}" line).
   if (d.vision && !state.vision.online) send(JSON.stringify({ cmd: "status" }));
   state.vision.online = d.vision;
@@ -338,6 +346,9 @@ $("sayText").onkeydown = (e) => { if (e.key === "Enter") $("btnSay").click(); };
 // ---------------------------------------------------------------- control page
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => send(b.dataset.cmd)));
 document.querySelectorAll("[data-vision]").forEach((b) => (b.onclick = () => send(b.dataset.vision)));
+// "#vision ip [addr|clear]" (Main 0.8.1+): Main forwards it to Vision over the link in use.
+$("btnMainIp").onclick = () => send(("#vision ip " + $("visMainIp").value.trim()).trim());
+$("btnMainIpClear").onclick = () => send("#vision ip clear");
 const nameOk = (n) => /^[A-Za-z0-9 _-]{1,31}$/.test(n) && n !== "unknown";
 $("btnEnroll").onclick = () => {
   const n = $("visName").value.trim();
@@ -417,7 +428,7 @@ function onVision(d) {
   if (d.t === "status") {
     state.vision.version = d.version || "";  // empty: Vision firmware from before the version number
     $("visionVer").textContent = (d.version ? ", firmware v" + d.version : ", firmware without version") + (d.slot ? " (" + d.slot + ")" : "");
-    if (state.vision.online) pill("pVision", state.vision.link === "wifi" ? "warn" : "ok", "online" + visionVia() + (d.version ? ", v" + d.version : ""));
+    if (state.vision.online) pill("pVision", state.vision.link !== "uart" ? "warn" : "ok", "online" + visionVia() + (d.version ? ", v" + d.version : ""));
     showBoardFirmware();
   } else if (d.t === "wifi") {
     state.vision.wifi = d;
@@ -425,6 +436,8 @@ function onVision(d) {
     $("visionInfo").innerHTML = d.ip
       ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
       : `Vision is not on a WiFi network. Saved: ${d.ssids.length ? esc(d.ssids.join(", ")) : "none"}.`;
+  } else if (d.t === "ack" && d.cmd === "main_ip") {
+    event(`Vision Main address: ${d.ok ? "saved, used from the next connect" : "refused (not an IPv4 address?)"}`);
   } else if (d.t === "ack" && d.cmd?.startsWith("wifi_")) {
     event(`Vision ${d.cmd}: ${d.ok ? "ok" : "failed"}`);
   } else if (d.t === "enrolled") {

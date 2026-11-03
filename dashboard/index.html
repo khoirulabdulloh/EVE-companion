@@ -150,6 +150,7 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
         <div class="tile"><div class="lab">Free heap</div><div class="val" id="tHeap">–</div><div class="sub" id="tFw">firmware –</div></div>
         <div class="tile"><div class="lab">WiFi</div><div class="val" id="tSsid">–</div><div class="sub" id="tIp">–</div></div>
         <div class="tile"><div class="lab">Backend</div><div class="val" id="tBackend">–</div><div class="sub" id="tBackendAddr">–</div></div>
+        <div class="tile"><div class="lab">Vision link</div><div class="val" id="tVLink">–</div><div class="sub" id="tVLinkSub" title="">–</div></div>
         <div class="tile"><div class="lab">Distance (ToF)</div><div class="val" id="tDist">–</div><div class="sub">VL53L0X</div></div>
         <div class="tile"><div class="lab">Supply</div><div class="val" id="tVolt">–</div><div class="sub" id="tCurr">INA219</div></div>
         <div class="tile"><div class="lab">Head</div><div class="val" id="tHead">–</div><div class="sub">yaw / pitch</div></div>
@@ -199,6 +200,8 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
           <label class="f" style="margin-top:12px">Name (letters, digits, _ -)<input type="text" id="visName" placeholder="e.g. khoirul"></label>
           <div class="row" style="margin-top:8px"><button class="btn sm primary" id="btnEnroll">Enroll one sample</button><button class="btn sm danger" id="btnForget">Forget</button></div>
           <div class="small muted" style="margin-top:8px">Enroll 3 to 5 samples, one face in view each time.</div>
+          <label class="f" style="margin-top:12px">Main's address for Vision's WiFi link (only where mDNS is blocked)<input type="text" id="visMainIp" placeholder="empty = this EVE's IP"></label>
+          <div class="row" style="margin-top:8px"><button class="btn sm" id="btnMainIp">Set on Vision</button><button class="btn sm" id="btnMainIpClear">Clear (use mDNS)</button></div>
           <div class="note small" style="margin-top:12px" id="visionInfo">Vision dashboard: press WiFi to get its address.</div>
         </div>
       </div>

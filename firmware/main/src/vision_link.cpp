@@ -38,6 +38,9 @@ uint32_t uartHbMs = 0;  // millis() of the last heartbeat per transport
 uint32_t tcpHbMs = 0;
 String visionIp;  // from the TCP link or Vision's heartbeat
 String visionFw;  // from Vision's hello
+uint32_t sessions = 0;  // TCP logins since boot
+String dropWhy;         // why the TCP link last closed
+uint32_t dropMs = 0;
 Via via = Via::None;
 uint32_t linesIn = 0;
 Face latest;
@@ -85,6 +88,8 @@ void handleLine(const String& l, Via from) {
 void dropClient(const char* why) {
   if (!client) return;
   Console.printf("vision: TCP link closed (%s)\n", why);
+  dropWhy = why;
+  dropMs = millis();
   client.stop();
   clientAuthed = false;
   tcpHbMs = 0;
@@ -98,6 +103,7 @@ void checkHello(const String& l) {
     return;
   }
   clientAuthed = true;
+  sessions++;
   visionIp = client.remoteIP().toString();
   visionFw = doc["fw"] | "";
   tcpHbMs = millis();
@@ -197,15 +203,18 @@ void send(const char* json, bool echo) {
 void printStatus() {
   const uint32_t now = millis();
   Console.printf("vision: %s, link %s, %u lines received, last heartbeat %u ms ago (UART), %u ms ago (TCP), "
-                 "TCP client %s, Vision IP %s, firmware %s, events %s\n",
+                 "TCP client %s, %u TCP sessions, last close: %s (%u s ago), Vision IP %s, firmware %s, events %s\n",
                  via != Via::None ? "online" : "offline", viaName(via), linesIn, uartHbMs ? now - uartHbMs : 0,
                  tcpHbMs ? now - tcpHbMs : 0, clientAuthed ? "logged in" : client ? "waiting for hello" : "none",
+                 sessions, dropWhy.isEmpty() ? "never" : dropWhy.c_str(), dropMs ? (now - dropMs) / 1000 : 0,
                  visionIp.isEmpty() ? "unknown" : visionIp.c_str(), visionFw.isEmpty() ? "unknown" : visionFw.c_str(),
                  verbose ? "on" : "off");
 }
 bool isOnline() { return via != Via::None; }
 const char* linkVia() { return viaName(via); }
 const String& ip() { return visionIp; }
+uint32_t tcpSessions() { return sessions; }
+const String& lastDrop() { return dropWhy; }
 
 bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs) {
   const uint32_t before = replies;
