@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.5.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.6.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -664,12 +664,15 @@ async function probeHelper() {
     if (!r.ok) throw 0;
     local.info = await r.json();
     local.on = true;
+    pollBackend();
     $("hostInfo").textContent = `Local dashboard on ${local.info.hostname}` + (local.info.ip ? ` (${local.info.ip})` : "");
     $("btnBackendHere").hidden = !local.info.ip;
     $("btnBackendHere").textContent = `Use this PC (${local.info.ip})`;
     $("fBuildBtns").hidden = false;
     if (local.info.ssid) $("scanState").textContent = `This PC is on "${local.info.ssid}".`;
   } catch {
+    $("bkNoHelper").hidden = false;
+    $("bkGrid").hidden = true;
     $("hostInfo").textContent = location.protocol === "file:" ? "Opened as a file: use START_DASHBOARD.bat for building and this PC's address." : "Web version (GitHub Pages).";
   }
 }
@@ -678,6 +681,146 @@ $("btnBackendHere").onclick = () => {
   $("bHost").value = local.info.ip;
   send("#backend " + JSON.stringify({ host: local.info.ip, port: parseInt($("bPort").value, 10) || 8765 }));
 };
+
+// ---------------------------------------------------------------- connection status (WiFi page, Indonesian)
+// The local helper runs the backend (/api/backend); EVE's side comes from #status / #net over the current link.
+const bk = { last: null };
+const subnet = (ip) => (ip || "").split(".").slice(0, 3).join(".");
+
+async function backendApi(path, method = "GET") {
+  const r = await fetch("api/" + path, { method, cache: "no-store" });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
+}
+
+function backendHint(b) {
+  const s = state.status, eveSsid = state.net?.ssid;
+  if (!b.running) return ["bad", "Backend belum jalan: klik <b>Start backend</b>."];
+  if (s && s.ip && b.ip && subnet(s.ip) !== subnet(b.ip))
+    return ["warn", `Laptop (${esc(b.ip)}) dan EVE (${esc(s.ip)}) ada di jaringan berbeda. Sambungkan keduanya ke WiFi yang sama, atau tambahkan WiFi laptop ke EVE di sebelah kanan.`];
+  if (eveSsid && b.ssid && eveSsid !== b.ssid)
+    return ["warn", `EVE di WiFi "${esc(eveSsid)}", laptop di "${esc(b.ssid)}". Kalau EVE tidak tersambung, tambahkan "${esc(b.ssid)}" ke EVE.`];
+  if (b.announced_ip && b.ip && b.announced_ip !== b.ip) return ["warn", "IP laptop baru berubah: backend mengumumkan IP baru dalam 10 detik."];
+  if ((s && s.backend) || b.robot) return ["ok", "EVE tersambung ke backend."];
+  if (!linked()) return ["", "Klik <b>Connect</b> (USB atau WiFi) supaya dashboard bisa melihat status EVE juga."];
+  return ["warn", "EVE belum tersambung ke backend. Klik <b>Cek koneksi</b>."];
+}
+
+function renderBackend(b) {
+  bk.last = b;
+  $("bkRun").innerHTML = b.running
+    ? `<span class="badge ok">jalan</span> port ${b.port}${b.pid ? ", PID " + b.pid : ""}`
+    : `<span class="badge bad">mati</span>${b.autostart_off ? " (dihentikan lewat Stop)" : ""}`;
+  $("bkIp").textContent = b.ip || "tidak ada jaringan";
+  $("bkSsid").textContent = b.ssid || "–";
+  $("bkAnn").textContent = b.announced_ip ? `ws://${b.announced_ip}:${b.port}` : "–";
+  const s = state.status;
+  $("bkEve").innerHTML = s
+    ? `${esc(s.ip || "?")}${state.net?.ssid ? ` di "${esc(state.net.ssid)}"` : ""}, backend ${s.backend ? '<span class="badge ok">tersambung</span>' : '<span class="badge bad">belum</span>'} ${esc(s.backend_addr || "")}`
+    : b.robot ? `<span class="badge ok">tersambung</span> dari ${esc(b.robot)} (log backend)` : "belum terlihat (dashboard belum Connect ke EVE)";
+  const [cls, text] = backendHint(b);
+  $("bkHint").className = "note " + cls;
+  $("bkHint").innerHTML = text;
+  $("bkHint").hidden = false;
+  if (b.ssid && !$("qSsid").value && document.activeElement !== $("qSsid")) $("qSsid").value = b.ssid;
+  const log = $("bkLog");
+  log.textContent = (b.log || []).join("\n");
+  ["btnBkStart", "btnBkRestart", "btnBkStop"].forEach((id) => ($(id).disabled = false));
+  $("btnBkStart").disabled = b.running;
+  $("btnBkStop").disabled = !b.running;
+}
+
+async function pollBackend() {
+  if (!local.on || document.hidden) return;
+  try { renderBackend(await backendApi("backend")); } catch {}
+}
+
+async function backendAction(action) {
+  ["btnBkStart", "btnBkRestart", "btnBkStop"].forEach((id) => ($(id).disabled = true));
+  try {
+    const b = await backendApi("backend/" + action, "POST");
+    event("backend: " + b.result);
+    renderBackend(b);
+    setTimeout(pollBackend, 3000);  // the mDNS announcement takes a few seconds
+  } catch (e) {
+    event("backend " + action + " failed: " + e.message);
+    pollBackend();
+  }
+}
+$("btnBkStart").onclick = () => backendAction("start");
+$("btnBkRestart").onclick = () => backendAction("restart");
+$("btnBkStop").onclick = () => backendAction("stop");
+
+// The laptop's own WiFi: password from its saved Windows profile (/api/wifikey), never shown. Another network,
+// or no saved password: the password field appears and the user types it.
+const showPassBox = (msg) => { $("qPassBox").hidden = false; $("qMsg").textContent = msg; $("qPass").focus(); };
+$("qSsid").oninput = () => {
+  if (bk.last?.ssid && $("qSsid").value.trim() !== bk.last.ssid) showPassBox("WiFi lain: ketik password-nya.");
+};
+$("btnQuickAdd").onclick = async () => {
+  const ssid = $("qSsid").value.trim();
+  let pass = $("qPass").value;
+  if (!ssid) return alert("Isi nama WiFi.");
+  if (!linked()) return alert("Klik Connect ke EVE dulu (USB atau WiFi).");
+  if (!pass && $("qPassBox").hidden) {
+    let k = {};
+    try {
+      const r = await fetch("api/wifikey", { method: "POST", headers: { "X-EVE-Dashboard": "1" }, cache: "no-store" });
+      k = await r.json();
+    } catch {}
+    if (k.ssid !== ssid) return showPassBox(`Laptop sekarang di "${k.ssid || "?"}", bukan "${ssid}": ketik password-nya di sini.`);
+    if (!k.key) return showPassBox("Password belum tersimpan di Windows, ketik di sini.");
+    pass = k.key;
+  }
+  if (pass && (pass.length < 8 || pass.length > 63)) return alert("Password WPA panjangnya 8 sampai 63 karakter.");
+  // Same command as "Save and connect"; not shown in the console because the line holds the password.
+  await send("#wifi add " + JSON.stringify({ ssid, pass }), `#wifi add {"ssid":${JSON.stringify(ssid)},"pass":"…"}`);
+  $("qPass").value = "";
+  pass = "";
+  $("qMsg").textContent = "Terkirim. EVE restart dan bergabung dalam sekitar 30 detik.";
+  event(`WiFi "${ssid}" dikirim ke EVE: EVE menyimpannya, meneruskan ke Vision, lalu restart.`);
+};
+
+// "Cek koneksi": each step ✅/❌ with one line on what to do.
+$("btnDiag").onclick = async () => {
+  const list = $("diagList");
+  list.hidden = false;
+  list.innerHTML = "<li>memeriksa…</li>";
+  const steps = [];
+  const add = (ok, text) => steps.push(`<li>${ok === null ? "➖" : ok ? "✅" : "❌"} ${text}</li>`);
+  if (!local.on) {
+    add(false, "Dashboard dibuka tanpa server lokal: jalankan <code>START_DASHBOARD.bat</code>.");
+    list.innerHTML = steps.join("");
+    return;
+  }
+  if (linked()) { send("#status"); send("#net"); }
+  let b, d;
+  try { [b, d] = await Promise.all([backendApi("backend"), backendApi("diagnose")]); } catch (e) {
+    list.innerHTML = `<li>❌ server dashboard tidak menjawab (${esc(e.message)})</li>`;
+    return;
+  }
+  renderBackend(b);
+  add(b.running, b.running ? `Backend jalan di port ${b.port}.` : "Backend tidak jalan: klik <b>Start backend</b>. Kalau langsung mati lagi, lihat log di bawah.");
+  add(!!b.ip, b.ip ? `Laptop: ${esc(b.ip)} di WiFi "${esc(b.ssid || "?")}".` : "Laptop tidak punya alamat jaringan: sambungkan ke WiFi.");
+  if (b.running) add(b.announced_ip === b.ip, b.announced_ip === b.ip ? "Backend mengumumkan IP laptop yang benar lewat mDNS." : `Backend mengumumkan ${esc(b.announced_ip || "belum ada")}: tunggu 10 detik atau klik <b>Restart</b>.`);
+  const fwOk = d.profile === "Private" || d.firewall === true;
+  add(d.profile ? fwOk : null, d.profile === "Private" ? "Jaringan Windows: Private (firewall mengizinkan)."
+    : d.firewall ? `Jaringan Windows: ${esc(d.profile)}, tapi ada aturan firewall yang mengizinkan Python / port ${b.port}.`
+    : d.profile ? `Jaringan Windows: ${esc(d.profile)} dan tidak ada aturan firewall untuk Python / port ${b.port}. Jadikan jaringan Private, atau izinkan Python saat Windows bertanya.` : "Profil jaringan Windows tidak terbaca.");
+  await new Promise((r) => setTimeout(r, 1500));  // fresh #status / #net answers
+  const s = state.status;
+  if (!linked() || !s) add(null, "Status EVE tidak terlihat: klik <b>Connect</b> (USB, atau WiFi dengan alamat EVE).");
+  else {
+    const same = !b.ip || !s.ip || subnet(b.ip) === subnet(s.ip);
+    add(same, same ? `EVE: ${esc(s.ip)}${state.net?.ssid ? ` di WiFi "${esc(state.net.ssid)}"` : ""}, jaringan yang sama dengan laptop.`
+      : `EVE ada di ${esc(s.ip)}, laptop di ${esc(b.ip)}: beda jaringan. Tambahkan WiFi laptop ke EVE (kotak di atas).`);
+    add(!!s.backend, s.backend ? `EVE tersambung ke backend ${esc(s.backend_addr)}.`
+      : `EVE belum tersambung ke backend${s.backend_addr ? " (mencoba " + esc(s.backend_addr) + ")" : ""}. Kalau mDNS diblokir jaringan, klik <b>Use this PC</b> di bawah.`);
+  }
+  list.innerHTML = steps.join("");
+};
+setInterval(pollBackend, 5000);
 
 // ---------------------------------------------------------------- flashing
 const BOARDS = [

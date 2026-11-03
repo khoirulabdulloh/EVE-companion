@@ -33,3 +33,6 @@ desktop.ini
 # ESP-IDF (firmware/vision): downloaded components and generated config
 managed_components/
 sdkconfig.eve_vision
+
+# Backend log (written when the dashboard or the logon task starts the backend)
+backend/logs/

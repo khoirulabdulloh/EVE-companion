@@ -204,6 +204,27 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
       </div>
     </div>
     <div class="page" id="page-wifi">
+      <div class="card" style="margin-bottom:16px" lang="id"><h2>Status koneksi <small>laptop (backend) ↔ EVE, diperbarui tiap 5 detik</small><span class="sp"></span>
+          <button class="btn sm" id="btnBkStart">Start backend</button><button class="btn sm" id="btnBkRestart">Restart</button><button class="btn sm" id="btnBkStop">Stop</button><button class="btn sm primary" id="btnDiag">Cek koneksi</button></h2>
+        <div id="bkNoHelper" class="note warn" hidden>Status backend butuh dashboard lokal: buka lewat <code>START_DASHBOARD.bat</code>.</div>
+        <div class="grid g2" id="bkGrid">
+          <div class="small" style="line-height:1.8">
+            <div>Backend: <span id="bkRun">–</span></div>
+            <div>Laptop: <b id="bkIp">–</b> di WiFi <b id="bkSsid">–</b></div>
+            <div>Diumumkan (mDNS): <span id="bkAnn">–</span></div>
+            <div>EVE: <span id="bkEve">–</span></div>
+          </div>
+          <div>
+            <div class="row"><b class="small">Tambah WiFi ini ke EVE</b></div>
+            <div class="grid g2" style="margin-top:6px"><label class="f">Nama WiFi<input type="text" id="qSsid" maxlength="32"></label><label class="f" id="qPassBox" hidden>Password<input type="password" id="qPass" maxlength="63" autocomplete="new-password"></label></div>
+            <div class="row" style="margin-top:8px"><button class="btn sm primary" id="btnQuickAdd">Kirim ke EVE</button><span class="small muted" id="qMsg">Password WiFi laptop diambil dari Windows. Untuk WiFi lain, ganti namanya lalu ketik password.</span></div>
+            <div class="small muted" style="margin-top:4px">Dikirim lewat USB / link WiFi; dashboard tidak menyimpan dan tidak menampilkan password.</div>
+          </div>
+        </div>
+        <div id="bkHint" class="note" style="margin-top:12px" hidden></div>
+        <ol id="diagList" class="small" style="margin:10px 0 0;padding-left:20px;line-height:1.7" hidden></ol>
+        <details style="margin-top:10px"><summary class="small muted">Log backend (terakhir)</summary><div class="log" id="bkLog" style="max-height:220px"></div></details>
+      </div>
       <div class="grid g2">
         <div class="card"><h2>Add a WiFi network <small>EVE remembers up to 5 and joins them by itself</small></h2>
           <div class="row"><button class="btn primary" id="btnScan">Scan networks</button><span class="small muted" id="scanState"></span></div>
@@ -230,9 +251,9 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
       <div class="card" style="margin-top:16px" lang="id"><h2>Langkah konek ke WiFi baru</h2>
         <ol class="small" style="margin:0;padding-left:20px;line-height:1.7">
           <li>Sambungkan laptop (PC backend) ke WiFi baru yang sama dengan yang akan dipakai EVE.</li>
-          <li>Jalankan backend: <code>cd backend</code> lalu <code>python -m eve_backend</code>. Backend sudah jalan? Biarkan saja: dalam 10 detik ia mengumumkan alamat barunya sendiri (log: <i>network address changed</i>).</li>
+          <li>Backend: <code>START_DASHBOARD.bat</code> menjalankannya sendiri (lihat kartu <b>Status koneksi</b> di atas). Backend sudah jalan? Biarkan saja: dalam 10 detik ia mengumumkan alamat barunya sendiri (log: <i>network address changed</i>).</li>
           <li>Colok EVE lewat USB, buka dashboard ini (<code>START_DASHBOARD.bat</code>) dan klik Connect.</li>
-          <li>Di kartu <b>Add a WiFi network</b>: klik <b>Scan networks</b>, pilih WiFi baru, isi password (untuk WiFi kantor/kampus juga username), lalu <b>Save and connect</b>. EVE menyimpan WiFi, mengirimnya ke board Vision, lalu restart. Kalau Vision tidak ikut, klik <b>Send all to Vision</b>.</li>
+          <li>Paling cepat: di kartu <b>Status koneksi</b> klik <b>Kirim ke EVE</b> (WiFi laptop, password diambil dari Windows). Atau di kartu <b>Add a WiFi network</b>: klik <b>Scan networks</b>, pilih WiFi baru, isi password (untuk WiFi kantor/kampus juga username), lalu <b>Save and connect</b>. EVE menyimpan WiFi, mengirimnya ke board Vision, lalu restart. Kalau Vision tidak ikut, klik <b>Send all to Vision</b>.</li>
           <li>Tunggu sekitar 30 detik. Setelah itu dashboard juga bisa tanpa kabel: isi alamat EVE (IP dari Monitor, atau <code>eve.local</code>) di kotak atas, pilih <b>WiFi</b> di menu sebelah kiri lalu klik <b>Connect</b>. Flash tetap lewat USB, dan dashboard harus dibuka dari <code>START_DASHBOARD.bat</code> (bukan GitHub Pages). Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
           <li>Kalau gagal:
             <ul style="padding-left:18px">

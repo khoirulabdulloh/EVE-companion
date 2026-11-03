@@ -12,7 +12,15 @@ cannot do on its own:
   /api/build                POST {"board": "main"|"vision"} runs the PlatformIO build; GET ?from=N reads its log
   /api/vision               POST {"host", "user", "pass", "action": "status"|"stream_on"|"stream_off"}: the
                             Vision board's status (who is in view, stream token) or its preview switch
-It listens on 127.0.0.1 only. It never reads saved WiFi passwords.
+  /api/backend              GET: is the backend running, this PC's IP and WiFi, the IP it announced, its log;
+                            POST /api/backend/start|stop|restart
+  /api/diagnose             GET: Windows network profile and whether the firewall lets the backend in
+  /api/wifikey              POST: name and saved password of the WiFi this PC is on now (Windows profile), for
+                            "Add this WiFi to EVE"; only for this page (Host and X-EVE-Dashboard checked)
+On start it also starts the backend (python -m eve_backend) in the background when nothing listens on its
+port, unless --no-backend. `--backend-watchdog` only keeps the backend running (Windows logon task,
+tools/install_backend_autostart.ps1).
+It listens on 127.0.0.1 only. The only saved WiFi password it reads is the current network's, on request.
 """
 import argparse
 import base64
@@ -24,6 +32,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 import urllib.error
 import urllib.request
 import webbrowser
@@ -147,6 +156,158 @@ def wifi_ssid():
     return m.group(1).strip() if m else ""
 
 
+def wifi_key():
+    """(ssid, password) of the WiFi this PC is on now, from its saved Windows profile, or (ssid, None).
+    Only for the "Add this WiFi to EVE" button: the password goes to the page, which sends it to EVE.
+    It is never logged or written to a file."""
+    if not WINDOWS:
+        return "", None
+    try:
+        out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True, timeout=5,
+                             creationflags=NO_WINDOW).stdout
+        ssid = re.search(r"^\s*SSID\s*:\s*(.+)$", out, re.MULTILINE)
+        profile = re.search(r"^\s*Profile\s*:\s*(.+)$", out, re.MULTILINE)
+        if not ssid or not profile:
+            return (ssid.group(1).strip() if ssid else ""), None
+        out = subprocess.run(["netsh", "wlan", "show", "profile", f"name={profile.group(1).strip()}", "key=clear"],
+                             capture_output=True, text=True, timeout=5, creationflags=NO_WINDOW).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "", None
+    key = re.search(r"^\s*Key Content\s*:\s*(.+)$", out, re.MULTILINE)
+    return ssid.group(1).strip(), (key.group(1).strip() if key else None)
+
+
+def powershell(command, timeout=10):
+    """Output of one PowerShell command (Windows), or empty."""
+    try:
+        return subprocess.run(["powershell", "-NoProfile", "-Command", command], capture_output=True, text=True,
+                              timeout=timeout, creationflags=NO_WINDOW).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+# ---------------------------------------------------------------- backend (python -m eve_backend)
+# The dashboard starts the backend in the background when nothing listens on its port, and the page
+# can start, stop and restart it. Its output goes to backend/logs/backend.log (git-ignored).
+BACKEND_DIR = os.path.join(ROOT, "backend")
+BACKEND_LOG = os.path.join(BACKEND_DIR, "logs", "backend.log")
+BACKEND_STOPPED = os.path.join(BACKEND_DIR, "logs", "stopped")  # set by Stop: the watchdog leaves it off
+BACKEND_PORT = int(os.environ.get("EVE_BACKEND_PORT", "8765"))
+NO_WINDOW = 0x08000000 if WINDOWS else 0  # CREATE_NO_WINDOW
+
+
+def backend_pid():
+    """PID of the process listening on the backend port, -1 if it listens but the PID is unknown, else None."""
+    if WINDOWS:
+        try:
+            out = subprocess.run(["netstat", "-ano", "-p", "TCP"], capture_output=True, text=True, timeout=5,
+                                 creationflags=NO_WINDOW).stdout
+        except (OSError, subprocess.SubprocessError):
+            out = ""
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) >= 5 and parts[1].endswith(f":{BACKEND_PORT}") and parts[3] == "LISTENING":
+                return int(parts[4])
+        return None
+    with socket.socket() as s:
+        s.settimeout(0.5)
+        return -1 if s.connect_ex(("127.0.0.1", BACKEND_PORT)) == 0 else None
+
+
+def backend_log_tail(lines=15):
+    try:
+        with open(BACKEND_LOG, "rb") as f:
+            f.seek(max(0, os.path.getsize(BACKEND_LOG) - 16384))
+            return f.read().decode("utf-8", "replace").splitlines()[-lines:]
+    except OSError:
+        return []
+
+
+def backend_start():
+    """Starts the backend hidden and detached (it keeps running when the dashboard closes)."""
+    if backend_pid():
+        return "already running"
+    os.makedirs(os.path.dirname(BACKEND_LOG), exist_ok=True)
+    if os.path.exists(BACKEND_STOPPED):
+        os.remove(BACKEND_STOPPED)
+    if os.path.isfile(BACKEND_LOG) and os.path.getsize(BACKEND_LOG) > 1_000_000:
+        os.replace(BACKEND_LOG, BACKEND_LOG + ".old")
+    # python.exe, not pythonw.exe: the Windows firewall rule that lets EVE in is for python.exe.
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        exe = os.path.join(os.path.dirname(exe), "python.exe")
+    with open(BACKEND_LOG, "ab") as log:
+        log.write(f"--- started by the dashboard {datetime.now():%Y-%m-%d %H:%M:%S} ---\n".encode())
+        log.flush()
+        subprocess.Popen([exe, "-u", "-m", "eve_backend"], cwd=BACKEND_DIR, stdout=log, stderr=subprocess.STDOUT,
+                         stdin=subprocess.DEVNULL, env=dict(os.environ, PYTHONUTF8="1"),
+                         creationflags=(NO_WINDOW | 0x00000200) if WINDOWS else 0,  # + CREATE_NEW_PROCESS_GROUP
+                         start_new_session=not WINDOWS)
+    return "started"
+
+
+def backend_stop():
+    pid = backend_pid()
+    os.makedirs(os.path.dirname(BACKEND_STOPPED), exist_ok=True)
+    open(BACKEND_STOPPED, "w").close()
+    if not pid:
+        return "not running"
+    if pid < 0:
+        return "running, but its PID is unknown: close it by hand"
+    if WINDOWS:
+        subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, timeout=10, creationflags=NO_WINDOW)
+    else:
+        os.kill(pid, 15)
+    for _ in range(20):  # wait until the port is free
+        if not backend_pid():
+            return "stopped"
+        time.sleep(0.25)
+    return "stop sent, still listening"
+
+
+def backend_status():
+    """What the page shows: running?, this PC's network and what the backend log last said."""
+    pid = backend_pid()
+    log = backend_log_tail(400)
+    announced, robot = "", None
+    for line in log:
+        m = re.search(r"EVE connects to ws://([\d.]+):\d+", line)
+        if m:
+            announced = m.group(1)
+        m = re.search(r"network address changed: .* -> ([\d., ]+)", line)
+        if m:
+            announced = m.group(1).split(",")[0].strip()
+        if "robot connected from" in line:
+            robot = line.split("robot connected from", 1)[1].strip()
+        elif "robot disconnected" in line or "--- started by" in line:
+            robot = None
+    return {"running": bool(pid), "pid": pid if pid and pid > 0 else None, "port": BACKEND_PORT, "ip": lan_ip(),
+            "ssid": wifi_ssid(), "announced_ip": announced if pid else "", "robot": robot if pid else None,
+            "autostart_off": os.path.exists(BACKEND_STOPPED), "log": log[-15:]}
+
+
+def diagnose():
+    """Slower checks for the "Check connection" button: network profile and the Windows firewall."""
+    out = {"profile": "", "firewall": None}
+    if not WINDOWS:
+        return out
+    out["profile"] = powershell("(Get-NetConnectionProfile | Select-Object -First 1).NetworkCategory")
+    exe = sys.executable
+    if os.path.basename(exe).lower() == "pythonw.exe":
+        exe = os.path.join(os.path.dirname(exe), "python.exe")
+    # An enabled inbound Allow rule for this python.exe, or for the port, on the current profile.
+    # Filters first, then their rules: listing all rules takes over 20 s.
+    script = ("$p=(Get-NetConnectionProfile|Select-Object -First 1).NetworkCategory.ToString();"
+              "$f=@(Get-NetFirewallApplicationFilter -Program '" + exe.replace("'", "''") + "' -ErrorAction SilentlyContinue)"
+              f"+@(Get-NetFirewallPortFilter -Protocol TCP -ErrorAction SilentlyContinue|Where-Object LocalPort -eq '{BACKEND_PORT}');"
+              "$ok=$f|Get-NetFirewallRule -ErrorAction SilentlyContinue|Where-Object{$_.Enabled -eq 'True' -and "
+              "$_.Direction -eq 'Inbound' -and $_.Action -eq 'Allow' -and ($_.Profile -eq 'Any' -or $_.Profile.ToString() -match $p)};"
+              "if($ok){'allow'}else{'none'}")
+    answer = powershell(script, timeout=20)
+    out["firewall"] = {"allow": True, "none": False}.get(answer)
+    return out
+
+
 class Build:
     """One PlatformIO build at a time; the page polls its log."""
 
@@ -234,6 +395,10 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path == "/api/info":
             return self._json({"hostname": socket.gethostname(), "ip": lan_ip(), "ssid": wifi_ssid()})
+        if url.path == "/api/backend":
+            return self._json(backend_status())
+        if url.path == "/api/diagnose":
+            return self._json(diagnose())
         if url.path == "/api/build":
             start = int(parse_qs(url.query).get("from", ["0"])[0] or 0)
             return self._json(BUILD.read(start))
@@ -258,6 +423,27 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if urlparse(self.path).path == "/api/vision":
             return self._vision()
+        if urlparse(self.path).path == "/api/wifikey":
+            # Other web pages may send requests to localhost: the custom header forces a CORS preflight, which
+            # this server never answers, and the Host check stops DNS rebinding.
+            host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+            if host not in ("localhost", "127.0.0.1") or self.headers.get("X-EVE-Dashboard") != "1":
+                return self._json({"error": "forbidden"}, 403)
+            ssid, key = wifi_key()
+            return self._json({"ssid": ssid, "key": key})
+        m = re.fullmatch(r"/api/backend/(start|stop|restart)", urlparse(self.path).path)
+        if m:
+            try:
+                if m.group(1) == "start":
+                    result = backend_start()
+                elif m.group(1) == "stop":
+                    result = backend_stop()
+                else:
+                    backend_stop()
+                    result = backend_start()
+            except (OSError, subprocess.SubprocessError) as e:
+                return self._json({"error": str(e)}, 500)
+            return self._json({"result": result, **backend_status()})
         if urlparse(self.path).path != "/api/build":
             return self._json({"error": "not found"}, 404)
         try:
@@ -302,7 +488,16 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=8780)
     ap.add_argument("--no-open", action="store_true")
+    ap.add_argument("--no-backend", action="store_true", help="do not start the backend")
+    ap.add_argument("--backend-watchdog", action="store_true", help="only keep the backend running (no web server)")
     args = ap.parse_args()
+    if args.backend_watchdog:
+        while True:  # restarts it within 15 s after a crash; Stop on the dashboard turns this off until Start
+            if not os.path.exists(BACKEND_STOPPED) and not backend_pid():
+                backend_start()
+            time.sleep(15)
+    if not args.no_backend:
+        print(f"Backend: {backend_start()} (log: {os.path.relpath(BACKEND_LOG, ROOT)})")
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://localhost:{args.port}/"
     print(f"EVE dashboard: {url}  (Ctrl+C to stop)")
