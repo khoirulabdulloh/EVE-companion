@@ -157,6 +157,100 @@ void recordAndPlay() {
   Console.println("record: done");
 }
 
+#if defined(EVE_DISPLAY_OLED)
+// OLED check: all pixels on, all off, a border with the screen size and a checkerboard (1.5 s each).
+// The OLED has its own software I2C on the old LCD DIN/CLK wires (pins.h), not on the sensor bus.
+void displayTest() {
+  Screen& s = eyes.screen();
+  if (!eyes.found()) {
+    Console.println("display: OLED not found at 0x3C/0x3D on GPIO6/7 (check VCC 3.3 V, GND, wires; `o` scans)");
+    return;
+  }
+  Console.println("display: all on");
+  s.fillScreen(OLED_WHITE);
+  s.display();
+  delay(1500);
+  Console.println("display: all off");
+  s.clearDisplay();
+  s.display();
+  delay(1500);
+  Console.println("display: border and text");
+  s.drawRect(0, 0, s.width(), s.height(), OLED_WHITE);
+  s.setTextColor(OLED_WHITE);
+  s.setTextSize(1);
+  s.setCursor(6, 6);
+  s.printf("EVE OLED %dx%d", s.width(), s.height());
+  s.setCursor(6, 20);
+  s.print("firmware " EVE_FW_VERSION);
+  s.display();
+  delay(1500);
+  Console.println("display: checkerboard");
+  s.clearDisplay();
+  for (int y = 0; y < s.height(); y += 8) {
+    for (int x = 0; x < s.width(); x += 8) {
+      if (((x + y) / 8) & 1) s.fillRect(x, y, 8, 8, OLED_WHITE);
+    }
+  }
+  s.display();
+  delay(1500);
+  Console.println("display: hello world");
+  s.clearDisplay();
+  s.setTextSize(2);
+  s.setCursor(4, 16);
+  s.print("Hello");
+  s.setCursor(4, 36);
+  s.print("World!");
+  s.display();
+  delay(5000);
+  Console.println("display: done");
+}
+
+// Hello World check (`i`): shows "Hello World" with the SH1106 init for 5 s, then with the SSD1306
+// init for 5 s, so the controller type shows by which one appears. Keeps the last one; restart for SH1106.
+void oledHelloWorld() {
+  Screen& s = eyes.screen();
+  if (!eyes.found()) {
+    Console.println("hello: OLED not found (`o` scans the bus)");
+    return;
+  }
+  for (const bool ssd : {false, true}) {
+    const char* name = ssd ? "SSD1306" : "SH1106";
+    const bool initOk = s.initPanel(ssd);
+    s.clearDisplay();
+    s.drawRect(0, 0, s.width(), s.height(), OLED_WHITE);
+    s.setTextColor(OLED_WHITE);
+    s.setTextSize(2);
+    s.setCursor(4, 8);
+    s.print("Hello");
+    s.setCursor(4, 28);
+    s.print("World");
+    s.setTextSize(1);
+    s.setCursor(4, 50);
+    s.print(name);
+    const bool sendOk = s.sendFrame();
+    Console.printf("hello: %s init %s, frame %s; look at the screen for 5 s\n", name, initOk ? "ACK" : "NO ACK",
+                  sendOk ? "ACK" : "NO ACK");
+    delay(5000);
+  }
+  Console.println("hello: done. Tell which one showed: SH1106, SSD1306, both or none");
+}
+
+// OLED bus check (`o`): for both pin orders, the line levels while released and every address that
+// answers. Expected: both lines 1 (the module's pull-ups) and 0x3C or 0x3D in one of the two orders.
+void oledScan() {
+  const int pairs[2][2] = {{PIN_OLED_SDA, PIN_OLED_SCL}, {PIN_OLED_SCL, PIN_OLED_SDA}};
+  for (const auto& p : pairs) {
+    bool sdaHigh = false, sclHigh = false;
+    uint8_t found[8];
+    const int n = eyes.screen().scan(p[0], p[1], sdaHigh, sclHigh, found, 8);
+    Console.printf("oled scan: SDA GPIO%d, SCL GPIO%d | idle SDA=%d SCL=%d | %d answered:", p[0], p[1], sdaHigh,
+                  sclHigh, n);
+    for (int i = 0; i < n && i < 8; i++) Console.printf(" 0x%02X", found[i]);
+    Console.println();
+  }
+  Console.println("oled scan: idle 0 = no pull-up or line held low (wire, VCC); restart to use the screen again");
+}
+#else
 // Re-initializes the display at a slow 4 MHz (rules out long wires) and fills solid colors.
 // Stays at 4 MHz until reset.
 void displayTest() {
@@ -527,6 +621,7 @@ void displaySpeedSweep() {
   delay(30000);
   ESP.restart();
 }
+#endif  // EVE_DISPLAY_OLED
 
 // Serial input is line based: a single letter + Enter runs a bench test, any longer line is a
 // message to EVE (a leading > is optional). The serial monitor sends either the whole line at once
@@ -632,7 +727,7 @@ bool testOne(const String& name, JsonObject r) {
     for (uint8_t a = 1; a < 127; a++) {
       if (i2cPresent(a)) found.add(String("0x") + String(a, HEX));
     }
-    const uint8_t expected[] = {0x29, 0x40, 0x41, 0x68};
+    const uint8_t expected[] = {0x29, 0x40, 0x41, 0x68};  // the OLED is on its own pins, see "display"
     JsonArray missing = r["missing"].to<JsonArray>();
     for (const uint8_t a : expected) {
       if (!i2cPresent(a)) missing.add(String("0x") + String(a, HEX));
@@ -726,13 +821,25 @@ bool testOne(const String& name, JsonObject r) {
     detail = "red, green, blue; watch the ring";
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   } else if (name == "display") {
+#if defined(EVE_DISPLAY_OLED)
+    ok = eyes.found();
+    if (ok) {
+      for (int i = 0; i < 3; i++) {
+        eyes.screen().fillScreen((i & 1) ? OLED_BLACK : OLED_WHITE);
+        eyes.screen().display();
+        delay(400);
+      }
+    }
+    detail = ok ? "OLED at 0x3C: on, off, on; watch the screen" : "OLED not found at 0x3C";
+#else
     for (const uint16_t c : {ST77XX_RED, ST77XX_GREEN, ST77XX_BLUE}) {
       eyes.tft().fillScreen(c);
       delay(400);
     }
-    eyes.invalidate();
     ok = true;
     detail = "red, green, blue; watch the screen";
+#endif
+    eyes.invalidate();
 #endif
   } else if (name == "servo") {
     ok = servoTest();
@@ -962,8 +1069,12 @@ void printHelp() {
   Console.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Console.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
   Console.println("  m head servo test: center, left, right, up, down, center");
+#if defined(EVE_DISPLAY_OLED)
+  Console.println("  d display test (OLED: all on, all off, border and text, checkerboard), i OLED Hello World, o OLED bus scan");
+#else
   Console.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
   Console.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
+#endif
 }
 
 void runCommand(char key) {
@@ -973,11 +1084,21 @@ void runCommand(char key) {
     return;
   }
   switch (key) {
+#if !defined(EVE_DISPLAY_OLED)
     case 'b': displaySoftSpiTest(); break;
-    case 'c': backend::toggleConversation(); return;
-    case 'd': displayTest(); break;
     case 'k': displaySpiActivityTest(); break;
     case 'p': displayPinTest(); break;
+    case 'x': displaySlowTest(); break;
+    case 'z': displaySpeedSweep(); break;
+    case 'y': displaySpeedLadder(); break;
+    case 'q': displayClkDinTest(); break;
+#endif
+#if defined(EVE_DISPLAY_OLED)
+    case 'o': oledScan(); break;
+    case 'i': oledHelloWorld(); break;
+#endif
+    case 'c': backend::toggleConversation(); return;
+    case 'd': displayTest(); break;
     case 's': sensorReport = !sensorReport; return;
     case 'f': frameReport = !frameReport; return;
     case 'v': backend::verbose = !backend::verbose; return;
@@ -1000,10 +1121,6 @@ void runCommand(char key) {
     case 'l': printMicLevel(); break;
     case 'm': servoTest(); break;
     case 'r': recordAndPlay(); break;
-    case 'x': displaySlowTest(); break;
-    case 'z': displaySpeedSweep(); break;
-    case 'y': displaySpeedLadder(); break;
-    case 'q': displayClkDinTest(); break;
     default: Console.printf("unknown command '%c'\n", key); return;
   }
   eyes.invalidate();
@@ -1138,14 +1255,29 @@ void setup() {
   Serial.begin(115200);
   delay(500);
   Console.printf("EVE Main boot | firmware " EVE_FW_VERSION " | chip: %s\n", ESP.getChipModel());
-  if (!eyes.begin()) {
+  if (eyes.begin()) {
+#if defined(EVE_DISPLAY_OLED)
+    if (eyes.screen().onHardwareBus()) {
+      Console.printf("Eyes: OLED at 0x%02X on the sensor I2C bus (SDA GPIO%d, SCL GPIO%d)\n", eyes.screen().address(),
+                    PIN_I2C_SDA, PIN_I2C_SCL);
+    } else {
+      Console.printf("Eyes: OLED at 0x%02X on software I2C (SDA GPIO%d, SCL GPIO%d)\n", eyes.screen().address(),
+                    eyes.screen().sdaPin(), eyes.screen().sclPin());
+    }
+#endif
+  } else {
+#if defined(EVE_DISPLAY_OLED)
+    Console.println("Eyes: OLED not found at 0x3C/0x3D on GPIO6/7, both orders tried (check VCC 3.3 V, GND, wires)");
+#else
     Console.println("Eyes: frame buffer allocation failed");
+#endif
   }
   Console.printf("Audio: %s | type h + Enter for commands\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
-  Console.printf("Expressions found: %d\n", expressions.begin());
+  // Without the OLED its frame buffer is never allocated, so drawing an expression would crash.
+  Console.printf("Expressions found: %d\n", eyes.found() ? expressions.begin() : 0);
   nextExpressionMs = millis() + 4000;
 #endif
   servosFound = servos::begin();
@@ -1186,7 +1318,7 @@ void loop() {
     requestedExpression = -1;
     for (int f = 0; f < expressions.frameCount(index); f++) {
       if (f > 0) delay(150);
-      expressions.drawFrame(eyes.tft(), index, f);
+      expressions.drawFrame(eyes.screen(), index, f);
     }
     expressionHoldUntil = millis() + kExpressionHoldMs;
     nextExpressionMs = expressionHoldUntil + 4000;
@@ -1201,7 +1333,7 @@ void loop() {
     const int frames = expressions.frameCount(demoExpression);
     const uint32_t t0 = millis();
     for (int f = 0; f < frames; f++) {
-      expressions.drawFrame(eyes.tft(), demoExpression, f);
+      expressions.drawFrame(eyes.screen(), demoExpression, f);
       delay(150);
     }
     if (frameReport) Console.printf("expression %d: %d frames in %u ms\n", demoExpression, frames, millis() - t0);

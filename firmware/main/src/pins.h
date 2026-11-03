@@ -11,6 +11,10 @@ constexpr int PIN_TFT_SCLK = 6;
 constexpr int PIN_TFT_DC = 9;
 constexpr int PIN_TFT_RST = 14;  // native USB D+ (2026-11-02); flash and log via the USB-UART port only
 constexpr int PIN_TFT_BL = -1;   // tied to 3.3 V
+// OLED eyes (env eve_c5): software I2C on the old LCD DIN and CLK wires, so no rewiring is needed.
+// As found on the robot 2026-11-03 (firmware tries both orders anyway): SDA on GPIO6, SCL on GPIO7.
+constexpr int PIN_OLED_SDA = 6;
+constexpr int PIN_OLED_SCL = 7;
 constexpr int PIN_MIC_SCK = 3;
 constexpr int PIN_MIC_WS = 0;
 constexpr int PIN_MIC_SD = 1;

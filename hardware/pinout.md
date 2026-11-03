@@ -2,7 +2,7 @@
 
 Authoritative pin assignments for the Main board. The current Main board is the Waveshare ESP32-C5-WIFI6-KIT (first section). The ESP32-S3 and classic ESP32 maps approved on 2026-10-19 follow for reference. System-level wiring, power rules and the I2C address map are in [wiring.md](wiring.md).
 
-Display: 2" ST7789V module, 240x320, mounted landscape (firmware uses rotation 1).
+Display: one 1.3" OLED, 128x64, address 0x3C, on the shared sensor I2C bus (SDA GPIO10, SCL GPIO26; working 2026-11-03, firmware 0.6.3). Software I2C on the old LCD wires GPIO6/7 is still a firmware fallback but did not work on the robot (GPIO6 idled low). Both eyes on the one screen (user decision 2026-11-03, firmware env `eve_c5`). The old 2" ST7789V LCD (240x320, landscape) is still supported by env `eve_c5_lcd`.
 
 Vision board (Freenove ESP32-S3-WROOM CAM) pins are at the end of this file. Not tested on hardware.
 
@@ -18,13 +18,15 @@ Constraints applied: GPIO 16–22 are flash/PSRAM (not on the header); GPIO15 is
 | | WS | 0 | To INMP441 WS and MAX98357A LRC |
 | | DOUT | 2 | Strapping; to MAX98357A DIN |
 | | DIN | 1 | From INMP441 SD. INMP441 L/R to GND |
-| Display ST7789 (SPI), ON HOLD | SCLK | 6 | LCD parked 2026-10-27: only slow bit-bang (~41 kHz) drew correctly; cause unresolved. Wiring kept |
+| Display OLED 1.3" | SDA / SCL | 10 / 26 | On the sensor I2C bus at 0x3C (working 2026-11-03, firmware 0.6.3). Fallback below not used |
+| Display OLED fallback (software I2C) | SDA / SCL | 6 / 7 | The old LCD wires, bit-banged open drain; did not work on the robot (2026-11-03: GPIO6 idled low, which looked like an ACK at every address), the firmware tries both orders (user request 2026-11-03: no rewiring). Address 0x3C, not on the sensor bus. VCC to 3V3, GND. No level shifter (bypass the HW-221). Env `eve_c5` (firmware 0.6.0) |
+| Display ST7789 (SPI), REPLACED by the OLED | SCLK | 6 | Env `eve_c5_lcd` only. 2026-11-03: the module was wired through an HW-221 (TXS0108E) level shifter, which explains why only slow bit-bang (~41 kHz) drew; without it the module did not draw at all. Pins 6, 7, 8, 9, 14 are free with the OLED build |
 | | MOSI (SDA/DIN) | 7 | Strapping; output only |
 | | CS | 8 | |
 | | DC | 9 | |
 | | RST | 14 | Firmware pulses it low at init, then holds it HIGH as an output (a released line picked up SPI crosstalk, 2026-10-27); the 10 kΩ pull-up to 3V3 is optional. User decision 2026-11-02: moved from GPIO24 to GPIO14 (native USB D+), so the C5 USB port can no longer be used; flash and log via the USB-UART port. GPIO24 is spare again |
 | | BL | n/a | Tie to 3V3 (must not float) |
-| I2C bus | SDA | 10 | VL53L0X, PCA9685, INA219, MPU6050 (addresses unchanged) |
+| I2C bus | SDA | 10 | VL53L0X 0x29, OLED 0x3C, PCA9685 0x40, INA219 0x41, MPU6050 0x68 |
 | | SCL | 26 | Strapping; pulled up, which is safe |
 | Touch TTP223 | pad 1, 2, 3 | 23, (none), (none) | Digital outputs, 3.3 V supply. Pad 3 was on GPIO15, which is the in-package PSRAM chip select (MSPI CS1) on the N16R8: driving it crashed the board on 2026-10-22. User decision 2026-10-22: two pads for now. User decision 2026-10-26: one pad (GPIO23, starts/ends a conversation), GPIO24 moved to display RST; the WiFi setup page opens from serial `n` or by itself when WiFi is not up. More pads can come later via an I2C GPIO expander |
 | LED ring WS2812B | DIN | 27 | 24-LED ring, tested 2026-10-26. Shared with the onboard RGB LED, which mirrors the first pixel. Via level shifter, or 330 Ω series. Powered from the 5 V servo/LED rail; firmware caps brightness at 50% |
