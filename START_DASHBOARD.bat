@@ -23,6 +23,8 @@ echo Install it from https://www.python.org/downloads/ and tick "Add python.exe 
 goto end
 
 :havepy
+schtasks /query /tn "EVE Backend" >nul 2>&1
+if errorlevel 1 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\install_backend_autostart.ps1"
 echo Starting the EVE dashboard...  (close this window or press Ctrl+C to stop it)
 echo.
 %PY% "tools\dashboard_server.py" %*
