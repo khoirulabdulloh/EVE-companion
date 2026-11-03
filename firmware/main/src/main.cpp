@@ -873,6 +873,7 @@ void runDashboardCommand(String cmd) {
     doc["backend_addr"] = backend::address();
     if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
     doc["wifi_clients"] = console::clients();
+    doc["slot"] = ota::slot();
     doc["setup"] = netcfg::inSetup();
     JsonObject toggles = doc["toggles"].to<JsonObject>();
     toggles["s"] = sensorReport;
@@ -1152,6 +1153,7 @@ void loop() {
   if (Serial.available()) handleSerial();
   console::loop(handleLine, ota::write);
   if (ota::active() && console::clients() == 0) ota::abort("dashboard disconnected");
+  ota::loop();
   backend::loop();
   vision::loop();
   if (vision::faceIsNew()) onFace(vision::face());

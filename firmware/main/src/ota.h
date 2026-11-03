@@ -8,6 +8,8 @@
 namespace ota {
 void runCommand(const String& cmd);  // "begin {...}", "end", "abort"
 void write(const uint8_t* data, size_t size);
+void loop();         // restarts once an update is in and its answer went out
 bool active();
+const char* slot();  // running app slot: "app0" or "app1"
 void abort(const char* why);
 }  // namespace ota

@@ -2,6 +2,7 @@
 
 #include <ArduinoJson.h>
 #include <Update.h>
+#include <esp_ota_ops.h>
 
 #include "console.h"
 
@@ -10,6 +11,7 @@ namespace {
 bool running = false;
 size_t expected = 0;
 size_t received = 0;
+uint32_t restartAtMs = 0;  // set once an update is in: restart from loop(), after the answer went out
 
 void answer(JsonDocument& doc) {
   Console.print("@ota ");
@@ -54,8 +56,7 @@ void runCommand(const String& cmd) {
     doc["ok"] = true;
     answer(doc);
     Console.println("ota: done, restarting into the new firmware");
-    delay(1000);  // let the answer go out
-    ESP.restart();
+    restartAtMs = millis() + 1000;
   } else if (cmd == "abort") {
     abort("aborted");
   } else {
@@ -75,7 +76,16 @@ void write(const uint8_t* data, size_t size) {
   answer(doc);
 }
 
+void loop() {
+  if (restartAtMs && millis() >= restartAtMs) ESP.restart();
+}
+
 bool active() { return running; }
+
+const char* slot() {
+  const esp_partition_t* p = esp_ota_get_running_partition();
+  return p ? p->label : "?";
+}
 
 void abort(const char* why) {
   if (!running) return;
