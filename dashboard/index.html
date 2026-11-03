@@ -127,15 +127,18 @@ canvas.spark{width:100%;height:60px;display:block}
   <main>
     <div class="topbar">
       <span class="pill" id="pUsb"><span class="dot"></span><b>USB</b><span id="pUsbTx">not connected</span></span>
+      <span class="pill" id="pLink"><span class="dot"></span><b>WiFi link</b><span id="pLinkTx">–</span></span>
       <span class="pill" id="pWifi"><span class="dot"></span><b>WiFi</b><span id="pWifiTx">–</span></span>
       <span class="pill" id="pBackend"><span class="dot"></span><b>Backend</b><span id="pBackendTx">–</span></span>
       <span class="pill" id="pVision"><span class="dot"></span><b>Vision</b><span id="pVisionTx">–</span></span>
       <span class="sp"></span>
       <button class="btn" id="btnTheme" title="Light / dark">◐</button>
+      <input type="text" id="wsAddr" placeholder="eve.local" title="EVE's address on the WiFi (shown in #status as ip)" style="width:140px">
+      <button class="btn" id="btnWsConnect" title="Same commands as USB, over the WiFi (EVE port 81). Not for flashing.">Connect via WiFi</button>
       <button class="btn primary" id="btnConnect">Connect EVE Main</button>
     </div>
     <div class="page on" id="page-monitor">
-      <div class="note" id="noSerial" hidden>This browser has no Web Serial. Open the dashboard in Chrome or Edge on a PC.</div>
+      <div class="note" id="noSerial" hidden>This browser has no Web Serial (USB). Use <b>Connect via WiFi</b>, or open the dashboard in Chrome or Edge on a PC for USB and flashing.</div>
       <div class="note warn" id="oldFw" hidden>EVE does not answer the dashboard commands (#status). The board probably runs older firmware: build and flash the Main firmware on the Flash page, then reconnect. Serial, toggles and the message box still work.</div>
       <div class="tiles">
         <div class="tile"><div class="lab">Uptime</div><div class="val" id="tUp">–</div><div class="sub" id="tChip">–</div></div>
@@ -205,7 +208,7 @@ canvas.spark{width:100%;height:60px;display:block}
             <label class="f">Password<input type="password" id="jPass" maxlength="63" autocomplete="off"></label>
             <label class="row small"><input type="checkbox" id="jShow"> show password</label>
             <div class="row"><button class="btn primary" id="btnJoin">Save and connect</button><button class="btn" id="btnJoinCancel">Cancel</button></div>
-            <div class="small muted">EVE stores the network, sends it to the Vision board, then restarts and joins it. The password goes over the USB cable only; the dashboard does not keep it.</div>
+            <div class="small muted">EVE stores the network, sends it to the Vision board, then restarts and joins it. The password goes over the USB cable (or unencrypted over the WiFi link, when that is in use); the dashboard does not keep it.</div>
           </div>
         </div>
         <div class="card"><h2>Saved on EVE</h2>
@@ -224,7 +227,7 @@ canvas.spark{width:100%;height:60px;display:block}
           <li>Jalankan backend: <code>cd backend</code> lalu <code>python -m eve_backend</code>. Backend sudah jalan? Biarkan saja: dalam 10 detik ia mengumumkan alamat barunya sendiri (log: <i>network address changed</i>).</li>
           <li>Colok EVE lewat USB, buka dashboard ini (<code>START_DASHBOARD.bat</code>) dan klik Connect.</li>
           <li>Di kartu <b>Add a WiFi network</b>: klik <b>Scan networks</b>, pilih WiFi baru, isi password (untuk WiFi kantor/kampus juga username), lalu <b>Save and connect</b>. EVE menyimpan WiFi, mengirimnya ke board Vision, lalu restart. Kalau Vision tidak ikut, klik <b>Send all to Vision</b>.</li>
-          <li>Tunggu sekitar 30 detik. Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
+          <li>Tunggu sekitar 30 detik. Setelah itu dashboard juga bisa tanpa kabel: isi alamat EVE (IP dari Monitor, atau <code>eve.local</code>) di kotak atas lalu klik <b>Connect via WiFi</b>. Flash tetap lewat USB, dan dashboard harus dibuka dari <code>START_DASHBOARD.bat</code> (bukan GitHub Pages). Status backend di atas harus menjadi <i>In use: &lt;IP laptop&gt;:8765 (mdns)</i> dengan tanda <i>connected</i> (atau jalankan tes <i>backend</i> di halaman Control); di log backend muncul <i>robot connected from …</i>. Setelah berhasil, EVE menyimpan alamat itu sebagai alamat cadangan.</li>
           <li>Kalau gagal:
             <ul style="padding-left:18px">
               <li>Cek apakah laptop dan EVE ada di WiFi yang sama (IP awalannya sama, mis. 10.233.130.x). WiFi tamu atau hotspot dengan <i>client isolation</i> tidak bisa dipakai.</li>

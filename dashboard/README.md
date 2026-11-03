@@ -1,6 +1,6 @@
 # EVE dashboard
 
-One web page to monitor EVE, change its settings and flash firmware. It talks to the Main board over the USB cable with Web Serial, so it needs **Chrome or Edge** on a PC (not Firefox, not a phone).
+One web page to monitor EVE, change its settings and flash firmware. It talks to the Main board over the USB cable with Web Serial, which needs **Chrome or Edge** on a PC, or over WiFi once EVE is on a network (any browser).
 
 ## Start it
 
@@ -8,6 +8,8 @@ One web page to monitor EVE, change its settings and flash firmware. It talks to
 - **From GitHub Pages:** the same page, published by `.github/workflows/dashboard-pages.yml` together with a Main firmware build. Flashing then uses that GitHub build.
 
 Then press **Connect EVE Main** and pick the Main board's COM port (CH343 USB-UART). Close the Arduino or PlatformIO serial monitor first: only one program can own a COM port.
+
+**Over WiFi:** type EVE's address in the box at the top (its IP is in the Monitor page's status as `ip`, or try `eve.local`) and press **Connect via WiFi**. The dashboard then opens `ws://<address>:81/` (Main firmware 0.4.0 or newer, `firmware/main/src/console.cpp`), which carries the same `#` and `@` lines as the serial port plus all of EVE's serial output, so every page works except Flash. It has no password: anyone on the same WiFi can use it, so use it on networks you trust. Only from the local page (`START_DASHBOARD.bat`): a page from GitHub Pages (https) may not open a plain `ws://` link.
 
 ## Pages
 
@@ -28,7 +30,7 @@ The sidebar shows the dashboard version (`DASHBOARD_VERSION` in `app.js`). The F
 2. In the dashboard, WiFi page: scan, pick the network, password, Save and connect. Repeat once per place (home, office, phone hotspot).
 3. Where the network blocks mDNS (some office and campus WiFi), press **Use this PC** on the WiFi page (local server only) to save this PC's address as the fallback.
 
-The password is sent over the USB cable only. The dashboard does not store it, and the serial monitor shows it as `…`.
+The password is sent over the USB cable, or unencrypted over the WiFi link when that is in use. The dashboard does not store it, and the serial monitor shows it as `…`.
 
 ## Serial protocol for the dashboard
 

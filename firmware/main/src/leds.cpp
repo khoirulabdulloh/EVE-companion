@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 
+#include "console.h"
 #include "pins.h"
 
 namespace leds {
@@ -27,7 +28,7 @@ void show() {
   if (!ready) {
     ready = rmtInit(PIN_LED_DATA, RMT_TX_MODE, RMT_MEM_NUM_BLOCKS_1, 10000000);
     if (!ready) {
-      Serial.printf("leds: RMT init failed on GPIO %d\n", PIN_LED_DATA);
+      Console.printf("leds: RMT init failed on GPIO %d\n", PIN_LED_DATA);
       return;
     }
   }
@@ -64,11 +65,11 @@ void test() {
   const uint8_t colors[][3] = {{L, 0, 0}, {0, L, 0}, {0, 0, L}, {L, L, L}};
   const char* names[] = {"red", "green", "blue", "white"};
   for (int i = 0; i < 4; i++) {
-    Serial.printf("leds: %s\n", names[i]);
+    Console.printf("leds: %s\n", names[i]);
     fill(colors[i][0], colors[i][1], colors[i][2]);
     delay(1000);
   }
-  Serial.printf("leds: chase over %d pixels\n", kCount);
+  Console.printf("leds: chase over %d pixels\n", kCount);
   for (int i = 0; i < kCount; i++) {
     fill(0, 0, 0);
     pixels[i][2] = L;
@@ -76,6 +77,6 @@ void test() {
     delay(80);
   }
   fill(0, 0, 0);
-  Serial.println("leds: done (off)");
+  Console.println("leds: done (off)");
 }
 }  // namespace leds

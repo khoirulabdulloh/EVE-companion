@@ -1,4 +1,5 @@
-// EVE dashboard: talks to the Main board over Web Serial (115200 baud) and flashes boards with esptool-js.
+// EVE dashboard: talks to the Main board over Web Serial (115200 baud) or over WiFi (WebSocket, port 81, same
+// lines as the serial port; firmware/main/src/console.cpp) and flashes boards with esptool-js.
 // Serial protocol (firmware/main/src/main.cpp): single letters are commands, "{...}" goes to Vision,
 // other lines are messages to EVE. Dashboard lines start with "#" and are answered with "@tag {json}".
 // Runs from GitHub Pages or from the local helper (tools/dashboard_server.py, START_DASHBOARD.bat), which
@@ -7,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.3.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.4.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -24,8 +25,8 @@ for (const b of document.querySelectorAll("#nav button")) {
   b.onclick = () => {
     document.querySelectorAll("#nav button").forEach((x) => x.classList.toggle("on", x === b));
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
-    if (b.dataset.page === "wifi" && serial.port) send("#net");
-    if (b.dataset.page === "profile" && serial.port) { send("#name"); send("#profile"); }
+    if (b.dataset.page === "wifi" && linked()) send("#net");
+    if (b.dataset.page === "profile" && linked()) { send("#name"); send("#profile"); }
   };
 }
 
@@ -50,6 +51,8 @@ function fmtUptime(s) {
 
 // ---------------------------------------------------------------- serial link
 const serial = { port: null, reader: null, writer: null, loop: null, buf: "", closing: false, timers: [] };
+const net = { ws: null, buf: "" };  // the same link over WiFi
+const linked = () => !!(serial.writer || (net.ws && net.ws.readyState === WebSocket.OPEN));
 const consoleLines = [];
 
 function consoleAdd(text, cls = "") {
@@ -66,10 +69,12 @@ function consoleAdd(text, cls = "") {
   if ($("autoScroll").checked) c.scrollTop = c.scrollHeight;
 }
 
-async function send(line) {
-  if (!serial.writer) return false;
-  consoleAdd(line, "tx");
-  await serial.writer.write(new TextEncoder().encode(line + "\n"));
+// shown: what the console shows instead of the line (e.g. without a password).
+async function send(line, shown = line) {
+  if (!linked()) return false;
+  consoleAdd(shown, "tx");
+  if (serial.writer) await serial.writer.write(new TextEncoder().encode(line + "\n"));
+  else net.ws.send(line + "\n");
   return true;
 }
 
@@ -84,6 +89,7 @@ async function connect() {
 }
 
 async function openPort(port) {
+  if (net.ws) wsDisconnect();
   await port.open({ baudRate: BAUD });
   serial.port = port;
   serial.writer = port.writable.getWriter();
@@ -92,13 +98,18 @@ async function openPort(port) {
   pill("pUsb", "ok", "connected");
   consoleAdd("serial port open", "sys");
   serial.loop = readLoop();
+  startPolling();
+}
+
+// After USB or WiFi connects: poll status and sensors.
+function startPolling() {
   serial.timers.push(setInterval(() => send("#status"), 3000));
   serial.timers.push(setInterval(() => { if ($("live").checked) send("#sensors"); }, 1000));
   setTimeout(() => { send("#status"); send("#net"); }, 300);
   // Firmware from before the dashboard treats "#status" as a message to EVE and never answers.
   state.status = null;
   state.vision.online = false;
-  setTimeout(() => { if (serial.port && !state.status) $("oldFw").hidden = false; }, 8000);
+  setTimeout(() => { if (linked() && !state.status) $("oldFw").hidden = false; }, 8000);
 }
 
 async function readLoop() {
@@ -109,13 +120,7 @@ async function readLoop() {
       for (;;) {
         const { value, done } = await serial.reader.read();
         if (done) break;
-        serial.buf += decoder.decode(value, { stream: true });
-        let i;
-        while ((i = serial.buf.search(/\r?\n/)) >= 0) {
-          const line = serial.buf.slice(0, i).replace(/\r$/, "");
-          serial.buf = serial.buf.slice(serial.buf[i] === "\r" ? i + 2 : i + 1);
-          if (line.length) handleLine(line);
-        }
+        serial.buf = splitLines(serial.buf + decoder.decode(value, { stream: true }), handleLine);
       }
     } catch (e) {
       if (!serial.closing) consoleAdd("read error: " + e.message, "err");
@@ -147,6 +152,64 @@ async function disconnect(lost = false, fromLoop = false) {
 }
 
 $("btnConnect").onclick = () => (serial.port ? disconnect() : connect());
+
+// Whole lines out of buf go to onLine; returns the unfinished rest.
+function splitLines(buf, onLine) {
+  let i;
+  while ((i = buf.search(/\r?\n/)) >= 0) {
+    const line = buf.slice(0, i).replace(/\r$/, "");
+    buf = buf.slice(buf[i] === "\r" ? i + 2 : i + 1);
+    if (line.length) onLine(line);
+  }
+  return buf;
+}
+
+// ---------------------------------------------------------------- WiFi link
+const WS_KEY = "eve-ws-addr";
+try { $("wsAddr").value = localStorage.getItem(WS_KEY) || ""; } catch {}
+
+async function wsConnect() {
+  // A page from https (GitHub Pages) may not open ws:// to the robot.
+  if (location.protocol === "https:") return alert("Over WiFi the dashboard must run from this PC: START_DASHBOARD.bat (http://localhost:8780). The GitHub Pages copy (https) cannot open a plain ws:// link to EVE.");
+  if (serial.port) await disconnect();
+  const addr = $("wsAddr").value.trim() || $("wsAddr").placeholder;
+  try { localStorage.setItem(WS_KEY, addr); } catch {}
+  const ws = new WebSocket(`ws://${addr.includes(":") ? addr : addr + ":81"}/`);
+  let opened = false;
+  net.ws = ws;
+  net.buf = "";
+  $("btnWsConnect").textContent = "Disconnect WiFi";
+  pill("pLink", "warn", "connecting to " + addr);
+  ws.onopen = () => {
+    opened = true;
+    pill("pLink", "ok", addr);
+    consoleAdd("WiFi link open: " + addr, "sys");
+    startPolling();
+  };
+  ws.onmessage = (e) => { net.buf = splitLines(net.buf + e.data, handleLine); };
+  ws.onclose = () => {
+    if (net.ws !== ws) return;  // closed by wsDisconnect
+    wsDisconnect();
+    pill("pLink", "bad", opened ? "lost" : "no answer");
+    consoleAdd(opened ? "WiFi link lost"
+      : `WiFi link failed: no answer from ${addr} port 81 (same WiFi? Main firmware 0.4.0 or newer?)`, "sys");
+  };
+}
+
+function wsDisconnect() {
+  const ws = net.ws;
+  if (!ws) return;
+  net.ws = null;
+  serial.timers.forEach(clearInterval);
+  serial.timers = [];
+  $("btnWsConnect").textContent = "Connect via WiFi";
+  pill("pLink", "", "–");
+  if (ws.readyState === WebSocket.OPEN) consoleAdd("WiFi link closed", "sys");
+  ws.close();
+}
+
+$("btnWsConnect").onclick = () => (net.ws ? wsDisconnect() : wsConnect());
+$("wsAddr").onkeydown = (e) => { if (e.key === "Enter" && !net.ws) wsConnect(); };
 
 // ---------------------------------------------------------------- incoming lines
 const state = { status: null, net: null, sensors: null, scan: [], vision: {} };
@@ -186,6 +249,7 @@ function onJson(tag, d) {
 function renderStatus(d) {
   state.status = d;
   $("oldFw").hidden = true;
+  if (d.ip) $("wsAddr").placeholder = d.ip;  // EVE's address for the WiFi link
   $("tUp").textContent = fmtUptime(d.uptime_s);
   $("tChip").textContent = d.chip || "–";
   $("tHeap").textContent = d.heap ? Math.round(d.heap / 1024) + " KB" : "–";
@@ -319,7 +383,7 @@ for (const id of ["yaw", "pitch"]) {
   $(id).onchange = () => headSend({ [id]: Number($(id).value) });
 }
 document.querySelectorAll("[data-head]").forEach((b) => (b.onclick = () => {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   headSend(b.dataset.head === "center" ? "center" : JSON.parse(b.dataset.head));
 }));
 
@@ -331,7 +395,7 @@ $("testTable").tBodies[0].innerHTML = TESTS.map(([id, label]) =>
   `<tr><td>${label}</td><td><span class="badge" id="tb-${id}">–</span></td><td class="small" id="td-${id}"></td>
    <td style="text-align:right"><button class="btn sm" data-test="${id}">Run</button></td></tr>`).join("");
 function runTests(name) {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   for (const [id] of name === "all" ? TESTS : [[name]]) {
     $("tb-" + id).className = "badge"; $("tb-" + id).textContent = "running";
   }
@@ -390,7 +454,7 @@ function renderName(d) {
   info.textContent = `${now()}: the robot is called ${d.name}.`;
 }
 function saveName(name) {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   name = name.replace(/[\x00-\x1f\x7f]/g, " ").trim();
   if (!name) return alert("Type a name first.");
   send("#name " + name);
@@ -415,9 +479,9 @@ function renderProfile(d) {
   for (const [field, id] of PROFILE_FIELDS) $(id).value = shownProfile[field] ?? "";
   $("pfUpdated").textContent = shownProfile.updated_at ? "updated " + new Date(shownProfile.updated_at).toLocaleString() : "nothing saved";
 }
-$("btnProfileLoad").onclick = () => serial.writer ? send("#profile") : alert("Connect EVE Main first.");
+$("btnProfileLoad").onclick = () => linked() ? send("#profile") : alert("Connect EVE Main first.");
 $("btnProfileSave").onclick = async () => {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   let sent = 0;
   for (const [field, id] of PROFILE_FIELDS) {
     const value = $(id).value.replace(/[\x00-\x1f\x7f]+/g, " ").trim();  // one serial line per field
@@ -428,7 +492,7 @@ $("btnProfileSave").onclick = async () => {
   if (!sent) { $("profileInfo").className = "note small"; $("profileInfo").textContent = "Nothing changed."; }
 };
 $("btnProfileClear").onclick = () => {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   if (confirm("Delete the whole user profile (name, age, health notes, mood) on the backend PC?")) send("#profile clear");
 };
 
@@ -482,7 +546,7 @@ function pickNetwork(n) {
   (n?.auth === "open" ? $("btnJoin") : $("jPass")).focus();
 }
 $("btnScan").onclick = async () => {
-  if (!serial.writer) return alert("Connect EVE Main first.");
+  if (!linked()) return alert("Connect EVE Main first.");
   $("scanState").textContent = "scanning (a few seconds)…";
   clearTimeout(scanTimer);
   scanTimer = setTimeout(() => {
@@ -502,9 +566,8 @@ $("btnJoin").onclick = async () => {
   const msg = { ssid, pass };
   if (!$("jEnt").hidden) { msg.user = $("jUser").value.trim(); msg.identity = $("jIdent").value.trim(); }
   // Not shown in the console: the line holds the password.
-  if (!serial.writer) return alert("Connect EVE Main first.");
-  consoleAdd(`#wifi add {"ssid":${JSON.stringify(ssid)},"pass":"…"}`, "tx");
-  await serial.writer.write(new TextEncoder().encode("#wifi add " + JSON.stringify(msg) + "\n"));
+  if (!linked()) return alert("Connect EVE Main first.");
+  await send("#wifi add " + JSON.stringify(msg), `#wifi add {"ssid":${JSON.stringify(ssid)},"pass":"…"}`);
   $("jPass").value = "";
   $("scanState").textContent = "sent, waiting for EVE…";
   setTimeout(() => {

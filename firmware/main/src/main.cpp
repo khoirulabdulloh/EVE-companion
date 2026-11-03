@@ -18,6 +18,7 @@
 
 #include "audio.h"
 #include "backend.h"
+#include "console.h"
 #include "eyes.h"
 #include "leds.h"
 #include "netcfg.h"
@@ -80,13 +81,13 @@ void playTone() {
     memset(block, 0, sizeof(block));
     for (int i = 0; i < 12; i++) audio::write(block, 256);  // short gap
   }
-  Serial.println("tone: 3 beeps done (440, 880, 1320 Hz)");
+  Console.println("tone: 3 beeps done (440, 880, 1320 Hz)");
 }
 
 // Head sweep: center, left, right, up, down, center, one line per step.
 bool servoTest() {
   if (!servosFound) {
-    Serial.println("servo: PCA9685 not found at 0x40 (check I2C wiring and power)");
+    Console.println("servo: PCA9685 not found at 0x40 (check I2C wiring and power)");
     return false;
   }
   const struct { const char* name; float yaw, pitch; } steps[] = {
@@ -95,10 +96,10 @@ bool servoTest() {
   for (const auto& s : steps) {
     servos::setAngle(kServoYaw, s.yaw);
     servos::setAngle(kServoPitch, s.pitch);
-    Serial.printf("servo: %s (yaw %.0f, pitch %.0f)\n", s.name, s.yaw, s.pitch);
+    Console.printf("servo: %s (yaw %.0f, pitch %.0f)\n", s.name, s.yaw, s.pitch);
     delay(700);
   }
-  Serial.println("servo: done (no movement? check the 5 V servo rail)");
+  Console.println("servo: done (no movement? check the 5 V servo rail)");
   return true;
 }
 
@@ -120,17 +121,17 @@ bool measureMic(int blocks, bool perBlock, float& rms, int& peak) {
       blockPeak = max(blockPeak, abs(block[i]));
       blockSum += float(block[i]) * block[i];
     }
-    if (perBlock) Serial.printf("mic: %u samples, rms %.0f, peak %d\n", got, got ? sqrtf(blockSum / got) : 0.0f, blockPeak);
+    if (perBlock) Console.printf("mic: %u samples, rms %.0f, peak %d\n", got, got ? sqrtf(blockSum / got) : 0.0f, blockPeak);
     peak = max(peak, blockPeak);
     sum += blockSum;
     total += got;
   }
   rms = total ? sqrtf(sum / total) : 0;
   if (total == 0) {
-    Serial.println("mic: no samples (I2S read failed)");
+    Console.println("mic: no samples (I2S read failed)");
     return false;
   }
-  Serial.printf("mic: result rms %.0f, peak %d (%s)\n", rms, peak, micLevelName(rms));
+  Console.printf("mic: result rms %.0f, peak %d (%s)\n", rms, peak, micLevelName(rms));
   return true;
 }
 
@@ -144,15 +145,15 @@ void recordAndPlay() {
   const size_t count = AUDIO_RATE * 3;
   int16_t* rec = static_cast<int16_t*>(malloc(count * sizeof(int16_t)));
   if (!rec) {
-    Serial.println("record: out of memory");
+    Console.println("record: out of memory");
     return;
   }
-  Serial.println("record: speak now (3 s)");
+  Console.println("record: speak now (3 s)");
   const size_t got = audio::read(rec, count);
-  Serial.printf("record: %u samples, playing back\n", got);
+  Console.printf("record: %u samples, playing back\n", got);
   audio::write(rec, got);
   free(rec);
-  Serial.println("record: done");
+  Console.println("record: done");
 }
 
 // Re-initializes the display at a slow 4 MHz (rules out long wires) and fills solid colors.
@@ -174,11 +175,11 @@ void displayTest() {
   const uint16_t colors[] = {ST77XX_RED, ST77XX_GREEN, ST77XX_BLUE, ST77XX_WHITE};
   const char* names[] = {"red", "green", "blue", "white"};
   for (int i = 0; i < 4; i++) {
-    Serial.printf("display: %s\n", names[i]);
+    Console.printf("display: %s\n", names[i]);
     tft.fillScreen(colors[i]);
     delay(1500);
   }
-  Serial.println("display: done (SPI stays at 4 MHz until reset)");
+  Console.println("display: done (SPI stays at 4 MHz until reset)");
 }
 
 // Wiring check: each display signal pin blinks slowly (1 s high, 1 s low, 4 times) so it can be
@@ -188,7 +189,7 @@ void displayPinTest() {
   const char* names[] = {"SCLK", "MOSI/DIN", "CS", "DC", "RST"};
   for (int i = 0; i < 5; i++) {
     if (pins[i] < 0) continue;
-    Serial.printf("pin test: %s (GPIO %d) blinking, measure at the display module\n", names[i], pins[i]);
+    Console.printf("pin test: %s (GPIO %d) blinking, measure at the display module\n", names[i], pins[i]);
     pinMode(pins[i], OUTPUT);
     for (int n = 0; n < 4; n++) {
       digitalWrite(pins[i], HIGH);
@@ -197,7 +198,7 @@ void displayPinTest() {
       delay(1000);
     }
   }
-  Serial.println("pin test: done, restarting");
+  Console.println("pin test: done, restarting");
   delay(100);
   ESP.restart();
 }
@@ -206,13 +207,13 @@ void displayPinTest() {
 // should read about half the supply (~1.5 V) while it runs, CS close to 0 V; 0 V or 3.3 V on SCLK
 // means the SPI peripheral is not driving the pin.
 void displaySpiActivityTest() {
-  Serial.println("spi test: sending frames for 10 s, measure SCLK and CS at the display module");
+  Console.println("spi test: sending frames for 10 s, measure SCLK and CS at the display module");
   const uint32_t end = millis() + 10000;
   uint32_t frames = 0;
   while (millis() < end) {
     eyes.tft().fillScreen((frames++ & 1) ? ST77XX_RED : ST77XX_BLUE);
   }
-  Serial.printf("spi test: done, %u frames\n", frames);
+  Console.printf("spi test: done, %u frames\n", frames);
 }
 
 // Software SPI check: bit-bangs the same pins instead of using the SPI peripheral, then fills colors.
@@ -221,17 +222,17 @@ void displaySpiActivityTest() {
 void displaySoftSpiTest() {
   SPI.end();
   Adafruit_ST7789 soft(PIN_TFT_CS, PIN_TFT_DC, PIN_TFT_MOSI, PIN_TFT_SCLK, PIN_TFT_RST);
-  Serial.println("soft spi: init");
+  Console.println("soft spi: init");
   soft.init(240, 320);
   soft.setRotation(1);
   const uint16_t colors[] = {ST77XX_RED, ST77XX_GREEN, ST77XX_BLUE, ST77XX_WHITE};
   const char* names[] = {"red", "green", "blue", "white"};
   for (int i = 0; i < 4; i++) {
-    Serial.printf("soft spi: %s\n", names[i]);
+    Console.printf("soft spi: %s\n", names[i]);
     soft.fillScreen(colors[i]);
     delay(1500);
   }
-  Serial.println("soft spi: done, restarting");
+  Console.println("soft spi: done, restarting");
   delay(100);
   ESP.restart();
 }
@@ -265,14 +266,14 @@ void displaySlowTest() {
   digitalWrite(PIN_TFT_SCLK, LOW);
   digitalWrite(PIN_TFT_CS, HIGH);
   if (PIN_TFT_RST >= 0) {
-    Serial.println("slow spi: hardware reset");
+    Console.println("slow spi: hardware reset");
     pinMode(PIN_TFT_RST, OUTPUT);
     digitalWrite(PIN_TFT_RST, LOW);
     delay(50);
     digitalWrite(PIN_TFT_RST, HIGH);
     delay(150);
   }
-  Serial.println("slow spi: SWRESET, SLPOUT, COLMOD, DISPON");
+  Console.println("slow spi: SWRESET, SLPOUT, COLMOD, DISPON");
   slowSpiCommand(0x01);  // SWRESET
   delay(150);
   slowSpiCommand(0x11);  // SLPOUT
@@ -282,11 +283,11 @@ void displaySlowTest() {
   const uint8_t madctl = 0x00;
   slowSpiCommand(0x36, &madctl, 1);
   slowSpiCommand(0x29);  // DISPON
-  Serial.println("slow spi: display on, the screen should show noise now");
+  Console.println("slow spi: display on, the screen should show noise now");
   delay(3000);
   // 60x60 squares, one per way of sending. Top row left to right: 1 hand-driven slow, 2 SPI peripheral
   // raw, 3 Adafruit driver. Second row: 4 hand-driven fast, 5 and 6 SPI peripheral with other settings.
-  Serial.println("slow spi: square 1, hand-driven (about 2 s)");
+  Console.println("slow spi: square 1, hand-driven (about 2 s)");
   const uint8_t caset[] = {0, 0, 0, 59};
   const uint8_t raset[] = {0, 0, 0, 59};
   slowSpiCommand(0x2A, caset, 4);
@@ -302,7 +303,7 @@ void displaySlowTest() {
   digitalWrite(PIN_TFT_CS, HIGH);
 
   // Hand-driven at full speed (no delays): tells a speed limit on the wires from an SPI setup problem.
-  Serial.println("slow spi: square 4 (second row, left), hand-driven at full speed");
+  Console.println("slow spi: square 4 (second row, left), hand-driven at full speed");
   const auto fastByte = [](uint8_t b) {
     for (int i = 7; i >= 0; i--) {
       digitalWrite(PIN_TFT_MOSI, (b >> i) & 1);
@@ -356,19 +357,19 @@ void displaySlowTest() {
     digitalWrite(PIN_TFT_CS, HIGH);
     SPI.endTransaction();
   };
-  Serial.println("slow spi: square 2, SPI peripheral mode 0 at 1 MHz");
+  Console.println("slow spi: square 2, SPI peripheral mode 0 at 1 MHz");
   rawSquare(1000000, SPI_MODE0, 80, 0, ST77XX_GREEN);
-  Serial.println("slow spi: square 5, SPI peripheral mode 3 at 1 MHz");
+  Console.println("slow spi: square 5, SPI peripheral mode 3 at 1 MHz");
   rawSquare(1000000, SPI_MODE3, 80, 80, ST77XX_MAGENTA);
-  Serial.println("slow spi: square 6, SPI peripheral mode 0 at 100 kHz");
+  Console.println("slow spi: square 6, SPI peripheral mode 0 at 100 kHz");
   rawSquare(100000, SPI_MODE0, 160, 80, ST77XX_WHITE);
 
-  Serial.println("slow spi: square 3, Adafruit driver at 1 MHz");
+  Console.println("slow spi: square 3, Adafruit driver at 1 MHz");
   Adafruit_ST7789& tft = eyes.tft();
   tft.setSPISpeed(1000000);
   tft.fillRect(160, 0, 60, 60, ST77XX_BLUE);  // MADCTL is 0 here, so these are panel coordinates
 
-  Serial.println("slow spi: done, holding 20 s, then restarting");
+  Console.println("slow spi: done, holding 20 s, then restarting");
   delay(20000);
   ESP.restart();
 }
@@ -414,7 +415,7 @@ void displaySpeedLadderInit() {
     digitalWrite(PIN_TFT_RST, HIGH);
     delay(150);
   }
-  Serial.println("ladder: slow init (SWRESET, SLPOUT, COLMOD, MADCTL, INVON, DISPON)");
+  Console.println("ladder: slow init (SWRESET, SLPOUT, COLMOD, MADCTL, INVON, DISPON)");
   slowSpiCommand(0x01);
   delay(150);
   slowSpiCommand(0x11);
@@ -440,7 +441,7 @@ void displaySpeedLadder() {
     }
     const uint32_t us = micros() - start;
     digitalWrite(PIN_TFT_CS, HIGH);
-    Serial.printf("ladder: top %d, hand-driven %d us, about %u kHz\n", i + 1, delaysUs[i],
+    Console.printf("ladder: top %d, hand-driven %d us, about %u kHz\n", i + 1, delaysUs[i],
                   (unsigned)(50UL * 50 * 16 * 1000 / (us ? us : 1)));
   }
 
@@ -456,9 +457,9 @@ void displaySpeedLadder() {
     SPI.endTransaction();
     digitalWrite(PIN_TFT_CS, HIGH);
     SPI.end();
-    Serial.printf("ladder: second row %d, SPI peripheral %u kHz\n", i + 1, (unsigned)(speeds[i] / 1000));
+    Console.printf("ladder: second row %d, SPI peripheral %u kHz\n", i + 1, (unsigned)(speeds[i] / 1000));
   }
-  Serial.println("ladder: done, holding 20 s, then restarting");
+  Console.println("ladder: done, holding 20 s, then restarting");
   delay(20000);
   ESP.restart();
 }
@@ -488,10 +489,10 @@ void displayClkDinTest() {
       timedByte(0x00, timing[i][0], timing[i][1], timing[i][2]);
     }
     digitalWrite(PIN_TFT_CS, HIGH);
-    Serial.printf("clk/din: square %d, setup %d us, high %d us, low %d us\n", i + 1, timing[i][0],
+    Console.printf("clk/din: square %d, setup %d us, high %d us, low %d us\n", i + 1, timing[i][0],
                   timing[i][1], timing[i][2]);
   }
-  Serial.println("clk/din: done, holding 20 s, then restarting");
+  Console.println("clk/din: done, holding 20 s, then restarting");
   delay(20000);
   ESP.restart();
 }
@@ -510,7 +511,7 @@ void displaySpeedSweep() {
     gpio_set_drive_capability((gpio_num_t)PIN_TFT_SCLK, drives[row]);
     gpio_set_drive_capability((gpio_num_t)PIN_TFT_MOSI, drives[row]);
     for (int i = 0; i < 6; i++) {
-      Serial.printf("speed sweep: %s drive, %u kHz\n", row ? "weak" : "normal", speeds[i] / 1000);
+      Console.printf("speed sweep: %s drive, %u kHz\n", row ? "weak" : "normal", speeds[i] / 1000);
       tft.setSPISpeed(speeds[i]);
       tft.sendCommand(ST77XX_SLPOUT);
       delay(10);
@@ -521,7 +522,7 @@ void displaySpeedSweep() {
       tft.fillRect(5 + i * 38, 10 + row * 50, 35, 35, colors[i]);
     }
   }
-  Serial.println("speed sweep: done, holding 30 s, then restarting");
+  Console.println("speed sweep: done, holding 30 s, then restarting");
   delay(30000);
   ESP.restart();
 }
@@ -534,9 +535,9 @@ String serialLine;
 void runTool(const char* name, JsonObjectConst args, JsonObject result);
 
 void printJsonLine(const char* tag, JsonDocument& doc) {
-  Serial.print(tag);
-  serializeJson(doc, Serial);
-  Serial.println();
+  Console.print(tag);
+  serializeJson(doc, Console);
+  Console.println();
 }
 
 // Sends one saved network to Vision so both boards join the same WiFi. Vision only does WPA2/WPA3-Personal.
@@ -561,7 +562,7 @@ void runNetworkCommand(const String& cmd) {
   const String verb = cmd.startsWith("backend ") ? "backend" : cmd.substring(5, space < 0 ? cmd.length() : space);
   JsonDocument in;
   if (space > 0 && deserializeJson(in, cmd.substring(space + 1))) {
-    Serial.println("@net {\"error\":\"bad JSON\"}");
+    Console.println("@net {\"error\":\"bad JSON\"}");
     return;
   }
   if (verb == "add") {
@@ -571,12 +572,12 @@ void runNetworkCommand(const String& cmd) {
     net.username = in["user"] | "";
     net.identity = in["identity"] | "";
     if (!netcfg::addNetwork(net)) {
-      Serial.println("@net {\"error\":\"check the fields: SSID 1-32 characters, password up to 63\"}");
+      Console.println("@net {\"error\":\"check the fields: SSID 1-32 characters, password up to 63\"}");
       return;
     }
     sendWifiToVision(netcfg::settings().networks[0]);
-    Serial.printf("@net {\"saved\":\"%s\"}\n", netcfg::settings().networks[0].ssid.c_str());
-    Serial.println("wifi: saved, restarting to join");
+    Console.printf("@net {\"saved\":\"%s\"}\n", netcfg::settings().networks[0].ssid.c_str());
+    Console.println("wifi: saved, restarting to join");
     delay(1000);  // let the Vision line go out
     ESP.restart();
   } else if (verb == "remove") {
@@ -590,23 +591,23 @@ void runNetworkCommand(const String& cmd) {
       serializeJson(out, json);
       vision::send(json.c_str());
     }
-    Serial.println(ok ? "@net {\"removed\":true}" : "@net {\"error\":\"not saved\"}");
+    Console.println(ok ? "@net {\"removed\":true}" : "@net {\"error\":\"not saved\"}");
   } else if (verb == "sync") {
     for (int i = netcfg::settings().count - 1; i >= 0; i--) {  // oldest first, so Vision keeps the same order
       sendWifiToVision(netcfg::settings().networks[i]);
       delay(300);
     }
-    Serial.printf("@net {\"synced\":%d}\n", netcfg::settings().count);
+    Console.printf("@net {\"synced\":%d}\n", netcfg::settings().count);
   } else if (verb == "backend") {
     const String host = in["host"] | "";
     if (!netcfg::setBackend(host, in["port"] | 8765)) {
-      Serial.println("@net {\"error\":\"bad backend address\"}");
+      Console.println("@net {\"error\":\"bad backend address\"}");
       return;
     }
     backend::findBackendAgain();
-    Serial.println("@net {\"backend_saved\":true}");
+    Console.println("@net {\"backend_saved\":true}");
   } else {
-    Serial.println("@net {\"error\":\"use #wifi add|remove|sync or #backend\"}");
+    Console.println("@net {\"error\":\"use #wifi add|remove|sync or #backend\"}");
   }
 }
 
@@ -750,7 +751,7 @@ void runTest(const String& name) {
     (testOne(t, doc.to<JsonObject>()) ? passed : failed)++;
     printJsonLine("@test ", doc);
   }
-  Serial.printf("@test {\"name\":\"all\",\"ok\":%s,\"passed\":%d,\"failed\":%d}\n", failed ? "false" : "true", passed,
+  Console.printf("@test {\"name\":\"all\",\"ok\":%s,\"passed\":%d,\"failed\":%d}\n", failed ? "false" : "true", passed,
                 failed);
 }
 
@@ -802,7 +803,7 @@ void runNameCommand(String arg) {
   arg.trim();
   if (!arg.isEmpty()) {
     if (!saveName(arg)) {
-      Serial.println("@name {\"error\":\"the name is empty\"}");
+      Console.println("@name {\"error\":\"the name is empty\"}");
       return;
     }
     JsonDocument msg;
@@ -833,17 +834,17 @@ void runProfileCommand(String arg) {
     value.trim();
     msg["value"] = value;
   } else {
-    Serial.println("@profile {\"error\":\"use #profile, #profile clear or #profile set <field> <value>\"}");
+    Console.println("@profile {\"error\":\"use #profile, #profile clear or #profile set <field> <value>\"}");
     return;
   }
-  if (!backend::send(msg)) Serial.println("@profile {\"error\":\"backend not connected\"}");
+  if (!backend::send(msg)) Console.println("@profile {\"error\":\"backend not connected\"}");
 }
 
 // Messages from the backend other than audio and tool calls.
 void onBackendMessage(const char* kind, JsonObjectConst msg) {
   if (strcmp(kind, "name") == 0) {
     const String old = robotName;
-    if (saveName(msg["name"] | "") && robotName != old) Serial.printf("name: now %s\n", robotName.c_str());
+    if (saveName(msg["name"] | "") && robotName != old) Console.printf("name: now %s\n", robotName.c_str());
     printName();
   } else if (strcmp(kind, "profile") == 0) {
     JsonDocument doc;
@@ -869,6 +870,8 @@ void runDashboardCommand(String cmd) {
     doc["conversation"] = backend::inConversation();
     doc["vision"] = vision::isOnline();
     doc["backend_addr"] = backend::address();
+    if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
+    doc["wifi_clients"] = console::clients();
     doc["setup"] = netcfg::inSetup();
     JsonObject toggles = doc["toggles"].to<JsonObject>();
     toggles["s"] = sensorReport;
@@ -899,7 +902,7 @@ void runDashboardCommand(String cmd) {
       args["yaw_deg"] = 0;
       args["pitch_deg"] = 0;
     } else if (deserializeJson(in, cmd.substring(5))) {
-      Serial.println("@head {\"ok\":false,\"error\":\"bad JSON\"}");
+      Console.println("@head {\"ok\":false,\"error\":\"bad JSON\"}");
       return;
     } else {
       if (!in["yaw"].isNull()) args["yaw_deg"] = in["yaw"].as<float>();
@@ -920,40 +923,40 @@ void runDashboardCommand(String cmd) {
   } else if (cmd == "profile" || cmd.startsWith("profile ")) {
     runProfileCommand(cmd.substring(7));
   } else {
-    Serial.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
+    Console.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }
 }
 
 void printHelp() {
   const auto onOff = [](bool on) { return on ? "on" : "off"; };
-  Serial.println("EVE Main firmware " EVE_FW_VERSION " (" __DATE__ " " __TIME__ ")");
-  Serial.printf("Robot name: %s\n", robotName.c_str());
-  Serial.println("Commands (letter + Enter); any longer line is a message to EVE:");
-  Serial.println("  c  start/end a conversation (also touch pad 1)");
-  Serial.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
-  Serial.printf("  f  frame time, free heap, expression timing (%s)\n", onOff(frameReport));
-  Serial.printf("  v  link status: WiFi, connect, reply done (%s)\n", onOff(backend::verbose));
-  Serial.printf("  u  Vision link status; face/lost/heartbeat events (%s)\n", onOff(vision::verbose));
-  Serial.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
-  Serial.println("  w  LED ring test (red, green, blue, white, chase)");
-  Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
-  Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
-  Serial.println("  #test all|i2c|tof|power|imu|touch|wifi|backend|vision|mic|speaker|leds|display|servo  hardware test, one @test line each");
-  Serial.println("  #name [new name]  show or change the robot's name (up to 24 characters; also by voice)");
-  Serial.println("  #profile | #profile clear | #profile set <field> <value>  user profile, kept on the backend PC only");
-  Serial.println("     fields: name, age, health_notes, mood (cheerful gloomy anxious tired neutral other), mood_note");
-  Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
-  Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
-  Serial.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
-  Serial.println("  m head servo test: center, left, right, up, down, center");
-  Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
-  Serial.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
+  Console.println("EVE Main firmware " EVE_FW_VERSION " (" __DATE__ " " __TIME__ ")");
+  Console.printf("Robot name: %s\n", robotName.c_str());
+  Console.println("Commands (letter + Enter); any longer line is a message to EVE:");
+  Console.println("  c  start/end a conversation (also touch pad 1)");
+  Console.printf("  s  sensor readings every second (%s)\n", onOff(sensorReport));
+  Console.printf("  f  frame time, free heap, expression timing (%s)\n", onOff(frameReport));
+  Console.printf("  v  link status: WiFi, connect, reply done (%s)\n", onOff(backend::verbose));
+  Console.printf("  u  Vision link status; face/lost/heartbeat events (%s)\n", onOff(vision::verbose));
+  Console.println("  {...}  send a JSON command to Vision, e.g. {\"cmd\":\"enroll\",\"id\":\"ahmed\"}");
+  Console.println("  w  LED ring test (red, green, blue, white, chase)");
+  Console.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
+  Console.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
+  Console.println("  #test all|i2c|tof|power|imu|touch|wifi|backend|vision|mic|speaker|leds|display|servo  hardware test, one @test line each");
+  Console.println("  #name [new name]  show or change the robot's name (up to 24 characters; also by voice)");
+  Console.println("  #profile | #profile clear | #profile set <field> <value>  user profile, kept on the backend PC only");
+  Console.println("     fields: name, age, health_notes, mood (cheerful gloomy anxious tired neutral other), mood_note");
+  Console.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
+  Console.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
+  Console.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
+  Console.println("  m head servo test: center, left, right, up, down, center");
+  Console.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
+  Console.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
 }
 
 void runCommand(char key) {
   // The conversation tasks own the mic and speaker; a second reader breaks the I2S RX channel.
   if (backend::inConversation() && strchr("tlr", key)) {
-    Serial.println("end the conversation first (c)");
+    Console.println("end the conversation first (c)");
     return;
   }
   switch (key) {
@@ -974,11 +977,11 @@ void runCommand(char key) {
     case 'n': netcfg::startSetup(); return;
     case 'g':
       followFace = !followFace;
-      Serial.printf("follow face: %s\n", followFace ? "on" : "off");
+      Console.printf("follow face: %s\n", followFace ? "on" : "off");
       return;
     case 'e':
       greetFaces = !greetFaces;
-      Serial.printf("greet faces: %s\n", greetFaces ? "on" : "off");
+      Console.printf("greet faces: %s\n", greetFaces ? "on" : "off");
       return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
@@ -988,9 +991,25 @@ void runCommand(char key) {
     case 'z': displaySpeedSweep(); break;
     case 'y': displaySpeedLadder(); break;
     case 'q': displayClkDinTest(); break;
-    default: Serial.printf("unknown command '%c'\n", key); return;
+    default: Console.printf("unknown command '%c'\n", key); return;
   }
   eyes.invalidate();
+}
+
+// One input line, from the serial port or from the dashboard over WiFi (console.cpp).
+void handleLine(String line) {
+  line.trim();
+  if (line.startsWith(">")) line.remove(0, 1);
+  line.trim();
+  if (line.startsWith("{")) {
+    vision::send(line.c_str());
+  } else if (line.startsWith("#")) {
+    runDashboardCommand(line.substring(1));
+  } else if (line.length() == 1) {
+    runCommand(line[0]);
+  } else if (line.length() > 1) {
+    backend::sendText(line.c_str());
+  }
 }
 
 void handleSerial() {
@@ -1000,18 +1019,7 @@ void handleSerial() {
       serialLine += c;
       continue;
     }
-    serialLine.trim();
-    if (serialLine.startsWith(">")) serialLine.remove(0, 1);
-    serialLine.trim();
-    if (serialLine.startsWith("{")) {
-      vision::send(serialLine.c_str());
-    } else if (serialLine.startsWith("#")) {
-      runDashboardCommand(serialLine.substring(1));
-    } else if (serialLine.length() == 1) {
-      runCommand(serialLine[0]);
-    } else if (serialLine.length() > 1) {
-      backend::sendText(serialLine.c_str());
-    }
+    handleLine(serialLine);
     serialLine = "";
   }
 }
@@ -1099,7 +1107,7 @@ void onFace(const vision::Face& face) {
       (face.id != greetedId || millis() - greetedMs > kGreetAgainMs)) {
     greetedId = face.id;
     greetedMs = millis();
-    Serial.printf("vision: %s in view, greeting\n", face.id.c_str());
+    Console.printf("vision: %s in view, greeting\n", face.id.c_str());
     const String note = "(" + face.id + " has just come into view in front of you. Greet them briefly by name.)";
     backend::sendText(note.c_str());
   }
@@ -1116,19 +1124,19 @@ void describeRobot(JsonObject hello) {
 void setup() {
   Serial.begin(115200);
   delay(500);
-  Serial.printf("EVE Main boot | firmware " EVE_FW_VERSION " | chip: %s\n", ESP.getChipModel());
+  Console.printf("EVE Main boot | firmware " EVE_FW_VERSION " | chip: %s\n", ESP.getChipModel());
   if (!eyes.begin()) {
-    Serial.println("Eyes: frame buffer allocation failed");
+    Console.println("Eyes: frame buffer allocation failed");
   }
-  Serial.printf("Audio: %s | type h + Enter for commands\n",
+  Console.printf("Audio: %s | type h + Enter for commands\n",
                 audio::begin() ? "ok" : "I2S init failed");
   sensors::begin();
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
-  Serial.printf("Expressions found: %d\n", expressions.begin());
+  Console.printf("Expressions found: %d\n", expressions.begin());
   nextExpressionMs = millis() + 4000;
 #endif
   servosFound = servos::begin();
-  if (!servosFound) Serial.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
+  if (!servosFound) Console.println("Servos: PCA9685 not found at 0x40");  // outputs stay off until move_head
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
   if (PIN_TOUCH_2 >= 0) pinMode(PIN_TOUCH_2, INPUT);
   leds::fill(0, 0, 0);  // rings can power up lit
@@ -1139,6 +1147,7 @@ void setup() {
 
 void loop() {
   if (Serial.available()) handleSerial();
+  console::loop(handleLine);
   backend::loop();
   vision::loop();
   if (vision::faceIsNew()) onFace(vision::face());
@@ -1180,7 +1189,7 @@ void loop() {
       expressions.drawFrame(eyes.tft(), demoExpression, f);
       delay(150);
     }
-    if (frameReport) Serial.printf("expression %d: %d frames in %u ms\n", demoExpression, frames, millis() - t0);
+    if (frameReport) Console.printf("expression %d: %d frames in %u ms\n", demoExpression, frames, millis() - t0);
     demoExpression = (demoExpression + 1) % expressions.count();
     eyes.invalidate();
     nextExpressionMs = millis() + 4000;
@@ -1197,7 +1206,7 @@ void loop() {
   }
   eyes.update(now);
   if (frameReport && now >= nextReportMs) {
-    Serial.printf("last frame: %.1f ms, free heap: %u\n", eyes.lastFrameMs(), ESP.getFreeHeap());
+    Console.printf("last frame: %.1f ms, free heap: %u\n", eyes.lastFrameMs(), ESP.getFreeHeap());
     nextReportMs = now + 5000;
   }
 }

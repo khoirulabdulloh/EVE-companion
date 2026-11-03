@@ -7,6 +7,8 @@
 #include <WebServer.h>
 #include <WiFi.h>
 
+#include "console.h"
+
 #if __has_include("secrets.h")
 #include "secrets.h"
 #endif
@@ -75,7 +77,7 @@ void store() {
 
 void beginAttempt() {
   const Network& n = current.networks[order[attempt]];
-  Serial.printf("wifi: joining \"%s\" (%d of %d)\n", n.ssid.c_str(), attempt + 1, orderCount);
+  Console.printf("wifi: joining \"%s\" (%d of %d)\n", n.ssid.c_str(), attempt + 1, orderCount);
   WiFi.disconnect();
   if (n.username.isEmpty()) {
     WiFi.begin(n.ssid.c_str(), n.password.c_str());
@@ -95,7 +97,7 @@ void scanNetworks() {
     if (ssid.isEmpty() || networks.indexOf(">" + escape(ssid) + "<") >= 0) continue;  // hidden or listed
     const bool enterprise = WiFi.encryptionType(i) == WIFI_AUTH_WPA2_ENTERPRISE;
     networks += "<option value=\"" + escape(ssid) + "\">" + escape(ssid) + "</option>";
-    Serial.printf("setup: found \"%s\" (%d dBm%s)\n", ssid.c_str(), WiFi.RSSI(i), enterprise ? ", enterprise" : "");
+    Console.printf("setup: found \"%s\" (%d dBm%s)\n", ssid.c_str(), WiFi.RSSI(i), enterprise ? ", enterprise" : "");
   }
   WiFi.scanDelete();
 }
@@ -147,7 +149,7 @@ void handleSave() {
               "<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>"
               "<p>Saved. EVE restarts and joins the WiFi. If it cannot connect, "
               "the EVE-Setup network comes back.</p>");
-  Serial.printf("setup: saved WiFi \"%s\"%s, backend %s:%u, restarting\n", next.ssid.c_str(),
+  Console.printf("setup: saved WiFi \"%s\"%s, backend %s:%u, restarting\n", next.ssid.c_str(),
                 next.username.isEmpty() ? "" : " (enterprise)", current.host.isEmpty() ? "(mDNS)" : current.host.c_str(),
                 current.port);
   delay(1000);
@@ -225,7 +227,7 @@ void startSetup() {
   if (setupMode) return;
   setupMode = true;
   connectStartMs = 0;
-  Serial.println("setup: scanning WiFi networks");
+  Console.println("setup: scanning WiFi networks");
   WiFi.disconnect();
   WiFi.mode(WIFI_AP_STA);  // the scan needs the station interface
   scanNetworks();
@@ -236,7 +238,7 @@ void startSetup() {
   server.onNotFound(handleRoot);
   server.begin();
   setupStartMs = millis();
-  Serial.printf("setup: join WiFi \"%s\" (password \"%s\") and open http://%s/\n", kApName, kApPass,
+  Console.printf("setup: join WiFi \"%s\" (password \"%s\") and open http://%s/\n", kApName, kApPass,
                 WiFi.softAPIP().toString().c_str());
 }
 
@@ -247,7 +249,7 @@ void loop() {
     dns.processNextRequest();
     server.handleClient();
     if (millis() - setupStartMs > kSetupTimeoutMs && WiFi.softAPgetStationNum() == 0) {
-      Serial.println("setup: no one connected for 10 min, restarting to retry WiFi");
+      Console.println("setup: no one connected for 10 min, restarting to retry WiFi");
       ESP.restart();
     }
     return;
@@ -255,12 +257,12 @@ void loop() {
   if (connectStartMs == 0) return;
   if (WiFi.status() == WL_CONNECTED) {
     connectStartMs = 0;
-    Serial.printf("wifi: connected to \"%s\", IP %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
+    Console.printf("wifi: connected to \"%s\", IP %s\n", WiFi.SSID().c_str(), WiFi.localIP().toString().c_str());
   } else if (millis() - connectStartMs > kTryMs) {
     if (++attempt < orderCount) {
       beginAttempt();
     } else {
-      Serial.println("setup: no saved WiFi came up");
+      Console.println("setup: no saved WiFi came up");
       startSetup();
     }
   }
@@ -338,7 +340,7 @@ void printScan() {
     if (connectStartMs != 0) beginAttempt();
   }
   if (n < 0) {
-    Serial.printf("@scan {\"error\":\"scan failed (code %d), try again\"}\n", n);
+    Console.printf("@scan {\"error\":\"scan failed (code %d), try again\"}\n", n);
     return;
   }
   JsonDocument doc;
@@ -357,9 +359,9 @@ void printScan() {
     net["saved"] = indexOf(ssid) >= 0;
   }
   WiFi.scanDelete();
-  Serial.print("@scan ");
-  serializeJson(doc, Serial);
-  Serial.println();
+  Console.print("@scan ");
+  serializeJson(doc, Console);
+  Console.println();
 }
 
 void printStatus() {
@@ -379,8 +381,8 @@ void printStatus() {
     doc["ip"] = WiFi.localIP().toString();
     doc["rssi"] = WiFi.RSSI();
   }
-  Serial.print("@net ");
-  serializeJson(doc, Serial);
-  Serial.println();
+  Console.print("@net ");
+  serializeJson(doc, Console);
+  Console.println();
 }
 }  // namespace netcfg

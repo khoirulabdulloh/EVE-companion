@@ -4,6 +4,7 @@
 #include <VL53L0X.h>
 #include <Wire.h>
 
+#include "console.h"
 #include "pins.h"
 
 namespace {
@@ -52,42 +53,42 @@ void begin() {
   Wire.begin(PIN_I2C_SDA, PIN_I2C_SCL, 100000);
   mpuOk = tofOk = false;  // begin() may run again as a rescan
   inaAddr = -1;
-  Serial.print("I2C scan:");
+  Console.print("I2C scan:");
   int found = 0;
   for (uint8_t a = 1; a < 127; a++) {
     if (present(a)) {
-      Serial.printf(" 0x%02X", a);
+      Console.printf(" 0x%02X", a);
       found++;
     }
   }
-  Serial.printf(" (%d device%s)\n", found, found == 1 ? "" : "s");
+  Console.printf(" (%d device%s)\n", found, found == 1 ? "" : "s");
 
   if (present(kMpuAddr)) {
     uint8_t who = 0;
     readRegs(kMpuAddr, 0x75, &who, 1);
     writeReg8(kMpuAddr, 0x6B, 0x00);  // wake up, internal clock
     mpuOk = true;
-    Serial.printf("MPU6050: WHO_AM_I 0x%02X%s\n", who, who == 0x68 ? "" : " (not 0x68: clone chip?)");
+    Console.printf("MPU6050: WHO_AM_I 0x%02X%s\n", who, who == 0x68 ? "" : " (not 0x68: clone chip?)");
   } else {
-    Serial.println("MPU6050: not found at 0x68");
+    Console.println("MPU6050: not found at 0x68");
   }
 
   tof.setTimeout(100);
   tofOk = present(kTofAddr) && tof.init();
   if (tofOk) {
     tof.startContinuous();
-    Serial.println("VL53L0X: ok");
+    Console.println("VL53L0X: ok");
   } else {
-    Serial.println("VL53L0X: not found or init failed at 0x29");
+    Console.println("VL53L0X: not found or init failed at 0x29");
   }
 
   if (isIna219(kInaAddr)) {
     inaAddr = kInaAddr;
   } else if (isIna219(0x40)) {
     inaAddr = 0x40;
-    Serial.println("INA219: found at 0x40, expected 0x41 (solder A0 before adding the PCA9685)");
+    Console.println("INA219: found at 0x40, expected 0x41 (solder A0 before adding the PCA9685)");
   }
-  Serial.println(inaAddr >= 0 ? "INA219: ok" : "INA219: not found at 0x41 or 0x40");
+  Console.println(inaAddr >= 0 ? "INA219: ok" : "INA219: not found at 0x41 or 0x40");
 }
 
 Readings read() {
@@ -122,18 +123,18 @@ Readings read() {
 void print() {
   const Readings r = read();
   if (r.imu) {
-    Serial.printf("acc g %.2f %.2f %.2f | gyro dps %.1f %.1f %.1f | ", r.accG[0], r.accG[1], r.accG[2], r.gyroDps[0],
+    Console.printf("acc g %.2f %.2f %.2f | gyro dps %.1f %.1f %.1f | ", r.accG[0], r.accG[1], r.accG[2], r.gyroDps[0],
                   r.gyroDps[1], r.gyroDps[2]);
   }
   if (r.tof) {
     if (r.distanceMm < 0) {
-      Serial.print("tof out of range | ");
+      Console.print("tof out of range | ");
     } else {
-      Serial.printf("tof %d mm | ", r.distanceMm);
+      Console.printf("tof %d mm | ", r.distanceMm);
     }
   }
-  if (r.power) Serial.printf("bus %.2f V, current %.0f mA", r.busVolts, r.currentMa);
-  Serial.println();
+  if (r.power) Console.printf("bus %.2f V, current %.0f mA", r.busVolts, r.currentMa);
+  Console.println();
 }
 
 }  // namespace sensors

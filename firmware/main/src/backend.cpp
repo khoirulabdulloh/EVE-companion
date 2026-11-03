@@ -10,6 +10,7 @@ bool backend::verbose = false;
 #include <freertos/stream_buffer.h>
 
 #include "audio.h"
+#include "console.h"
 #include "netcfg.h"
 
 namespace {
@@ -73,20 +74,20 @@ void playTask(void*) {
 void endConversation() {
   conversing = false;
   flushPlayback = true;
-  Serial.println("backend: conversation ended");
+  Console.println("backend: conversation ended");
 }
 
 void onEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
     case WStype_CONNECTED: {
       connected = true;
-      if (backend::verbose) Serial.println("backend: connected");
+      if (backend::verbose) Console.println("backend: connected");
       // Keep the address mDNS found as the saved one, so an old network's address does not stay the fallback
       // where mDNS is blocked.
       if (strcmp(wsVia, "mdns") == 0 &&
           (wsHost != netcfg::settings().host || wsPort != netcfg::settings().port)) {
         netcfg::setBackend(wsHost, wsPort);
-        Serial.printf("backend: saved %s:%u as the backend address\n", wsHost.c_str(), wsPort);
+        Console.printf("backend: saved %s:%u as the backend address\n", wsHost.c_str(), wsPort);
       }
       JsonDocument hello;
       hello["t"] = "hello";
@@ -97,14 +98,14 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       break;
     }
     case WStype_DISCONNECTED:
-      if (connected && backend::verbose) Serial.println("backend: disconnected");
+      if (connected && backend::verbose) Console.println("backend: disconnected");
       connected = false;
       if (conversing) endConversation();
       break;
     case WStype_BIN:
       // Blocks while the buffer is full: TCP back-pressure paces the backend to playback speed.
       if (xStreamBufferSend(playBuffer, payload, length, pdMS_TO_TICKS(3000)) < length) {
-        Serial.println("backend: playback buffer full, audio dropped");
+        Console.println("backend: playback buffer full, audio dropped");
       }
       break;
     case WStype_TEXT: {
@@ -112,7 +113,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       if (deserializeJson(msg, payload, length)) break;
       const char* kind = msg["t"] | "";
       if (strcmp(kind, "say") == 0) {
-        Serial.printf("EVE: %s\n", msg["text"] | "");
+        Console.printf("EVE: %s\n", msg["text"] | "");
       } else if (strcmp(kind, "call") == 0) {
         // A tool call from the model (set_expression, move_head, read_sensors): run it, send the result.
         JsonDocument reply;
@@ -120,7 +121,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
         reply["id"] = msg["id"];
         JsonObject result = reply["result"].to<JsonObject>();
         const char* name = msg["name"] | "";
-        if (backend::verbose) Serial.printf("backend: tool %s\n", name);
+        if (backend::verbose) Console.printf("backend: tool %s\n", name);
         if (toolHandler) {
           toolHandler(name, msg["args"].as<JsonObjectConst>(), result);
         } else {
@@ -134,7 +135,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       } else if (strcmp(kind, "end") == 0) {
         endConversation();
       } else if (strcmp(kind, "done") == 0) {
-        if (backend::verbose) Serial.println("backend: reply done");
+        if (backend::verbose) Console.println("backend: reply done");
       } else if (messageHandler) {
         messageHandler(kind, msg.as<JsonObjectConst>());
       }
@@ -157,7 +158,7 @@ void begin(ToolHandler onTool, HelloHandler onHello, MessageHandler onMessage) {
   xTaskCreate(playTask, "play", 4096, nullptr, 5, nullptr);
   netcfg::begin();
   if (!netcfg::configured()) {
-    Serial.println("backend: no WiFi settings yet");
+    Console.println("backend: no WiFi settings yet");
     netcfg::startSetup();
     return;
   }
@@ -171,7 +172,7 @@ void loop() {
   if (netcfg::inSetup()) return;
   static bool wifiReported = false;
   if (WiFi.status() == WL_CONNECTED && !wifiReported) {
-    if (verbose) Serial.printf("backend: WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
+    if (verbose) Console.printf("backend: WiFi up, IP %s\n", WiFi.localIP().toString().c_str());
     wifiReported = true;
   }
   if (WiFi.status() != WL_CONNECTED) return;  // connecting before WiFi is up only logs errors
@@ -192,16 +193,16 @@ void loop() {
         wsHost = host;
         wsPort = port;
         wsVia = viaMdns ? "mdns" : "saved";
-        Serial.printf("backend: ws://%s:%u (%s)\n", host.c_str(), port, viaMdns ? "found by mDNS" : "saved address");
+        Console.printf("backend: ws://%s:%u (%s)\n", host.c_str(), port, viaMdns ? "found by mDNS" : "saved address");
       }
     } else if (!wsStarted) {
-      Serial.println("backend: not found by mDNS yet and no saved address; retrying every 30 s");
+      Console.println("backend: not found by mDNS yet and no saved address; retrying every 30 s");
     }
   }
   if (!wsStarted) return;
   ws.loop();
   if (conversing && millis() - max(conversationStartMs, static_cast<uint32_t>(lastPlayMs)) > kIdleEndMs) {
-    Serial.println("backend: no reply for 60 s");
+    Console.println("backend: no reply for 60 s");
     ws.sendTXT("{\"t\":\"end\"}");
     endConversation();
   }
@@ -220,9 +221,9 @@ void toggleConversation() {
     ws.sendTXT("{\"t\":\"start\"}");
     conversing = true;
     conversationStartMs = millis();
-    Serial.println("backend: conversation started, talk now");
+    Console.println("backend: conversation started, talk now");
   } else {
-    Serial.println("backend: not connected");
+    Console.println("backend: not connected");
   }
 }
 
@@ -236,7 +237,7 @@ void findBackendAgain() { findAgain = true; }
 
 void sendText(const char* text) {
   if (!connected) {
-    Serial.println("backend: not connected");
+    Console.println("backend: not connected");
     return;
   }
   if (!conversing) toggleConversation();
@@ -246,7 +247,7 @@ void sendText(const char* text) {
   String json;
   serializeJson(msg, json);
   ws.sendTXT(json);
-  if (verbose) Serial.printf("backend: sent \"%s\"\n", text);
+  if (verbose) Console.printf("backend: sent \"%s\"\n", text);
 }
 
 bool send(JsonDocument& msg) {

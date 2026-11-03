@@ -3,6 +3,7 @@
 #include <Arduino.h>
 #include <ArduinoJson.h>
 
+#include "console.h"
 #include "pins.h"
 
 namespace vision {
@@ -25,7 +26,7 @@ void handleLine() {
   const bool heartbeat = line.indexOf("\"t\":\"hb\"") >= 0;
   if (heartbeat) {
     lastHeartbeatMs = millis();
-    if (!online) Serial.println("vision: online");
+    if (!online) Console.println("vision: online");
     online = true;
   }
   const bool faceEvent = line.indexOf("\"t\":\"face\"") >= 0;
@@ -45,7 +46,7 @@ void handleLine() {
     reply = line;
     replies++;
   }
-  if (!event || verbose) Serial.printf("vision: %s\n", line.c_str());
+  if (!event || verbose) Console.printf("vision: %s\n", line.c_str());
 }
 }  // namespace
 
@@ -64,18 +65,18 @@ void loop() {
   }
   if (online && millis() - lastHeartbeatMs > kOfflineMs) {
     online = false;
-    Serial.println("vision: offline (no heartbeat for 3 s)");
+    Console.println("vision: offline (no heartbeat for 3 s)");
   }
 }
 
 void send(const char* json, bool echo) {
   link.print(json);
   link.print('\n');
-  if (echo) Serial.printf("to vision: %s\n", json);
+  if (echo) Console.printf("to vision: %s\n", json);
 }
 
 void printStatus() {
-  Serial.printf("vision: %s, %u lines received, last heartbeat %u ms ago, events %s\n",
+  Console.printf("vision: %s, %u lines received, last heartbeat %u ms ago, events %s\n",
                 online ? "online" : "offline", linesIn,
                 lastHeartbeatMs ? millis() - lastHeartbeatMs : 0, verbose ? "on" : "off");
 }
