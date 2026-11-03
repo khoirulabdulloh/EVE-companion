@@ -1,17 +1,17 @@
 # Graph Report - EVE Companion Robot  (2026-11-03)
 
 ## Corpus Check
-- 75 files · ~59,201 words
+- 77 files · ~59,755 words
 - Verdict: corpus is large enough that graph structure adds value.
 - Unclassified: 12 file(s) not represented in the graph (top: (none) 3, .ini 3, .csv 2)
 
 ## Summary
-- 1125 nodes · 2081 edges · 66 communities (42 shown, 24 thin omitted)
+- 1129 nodes · 2092 edges · 63 communities (42 shown, 21 thin omitted)
 - Extraction: 95% EXTRACTED · 5% INFERRED · 0% AMBIGUOUS · INFERRED: 114 edges (avg confidence: 0.86)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `adee989d`
+- Built from commit: `291aebce`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
@@ -33,10 +33,10 @@
 - netcfg.cpp
 - FaceResult
 - sensors.cpp
-- link.cpp
+- handle_line
 - vision.cpp
 - VisionStatus
-- stream.cpp
+- Header
 - Yi
 - Ne
 - app.js
@@ -53,18 +53,17 @@
 - vision_link.cpp
 - run
 - Echo
+- pins.h
 - sensors_bench.cpp
 - Readings
 - servos.cpp
 - OpenAIRealtime
 - app_main
 - kA
-- Face
 - uvc_device_config
 - bA
 - jt
 - P
-- leds.cpp
 - dependencies
 - tud_video_commit_cb
 - dependencies
@@ -75,7 +74,6 @@
 - Ge
 - Ye
 - ii
-- si
 
 ## God Nodes (most connected - your core abstractions)
 1. `_` - 93 edges
@@ -94,12 +92,12 @@
   dashboard/README.md → firmware/main/src/main.cpp
 - `Robot tools` --references--> `runTool()`  [INFERRED]
   backend/README.md → firmware/main/src/main.cpp
-- `vision_task()` --calls--> `stream_wanted()`  [INFERRED]
-  firmware/vision/src/vision.cpp → firmware/vision/src/stream.cpp
 - `make_provider()` --uses--> `Settings`  [INFERRED]
   backend/eve_backend/providers.py → backend/eve_backend/config.py
 - `OpenAIRealtime` --uses--> `Settings`  [INFERRED]
   backend/eve_backend/providers.py → backend/eve_backend/config.py
+- `handle_robot()` --uses--> `Settings`  [INFERRED]
+  backend/eve_backend/server.py → backend/eve_backend/config.py
 
 ## Import Cycles
 - None detected.
@@ -109,7 +107,7 @@
 - **Face Identity to Memory Flow** — readme_vision_board, readme_esp_who_esp_dl, readme_uart_vision_events, readme_main_board, readme_sqlite_memory, plan_forget_me_command [INFERRED 0.85]
 - **Voice Conversation Pipeline** — partlist_inmp441, readme_main_board, readme_websocket_link, readme_python_backend, readme_openai_realtime_api, partlist_max98357a [INFERRED 0.85]
 
-## Communities (66 total, 24 thin omitted)
+## Communities (63 total, 21 thin omitted)
 
 ### Community 0 - "PARTLIST.md"
 Cohesion: 0.07
@@ -120,19 +118,19 @@ Cohesion: 0.11
 Nodes (15): add_secrets_network(), join_current(), load(), Net, pass, ssid, on_wifi_event(), save() (+7 more)
 
 ### Community 2 - "faces.cpp"
-Cohesion: 0.09
-Nodes (14): embed(), faces_enroll_message(), faces_forget(), faces_forget_all(), faces_init(), faces_list(), faces_process(), faces_request_enroll() (+6 more)
+Cohesion: 0.10
+Nodes (12): embed(), faces_enroll_message(), faces_forget(), faces_forget_all(), faces_init(), faces_list(), faces_process(), load() (+4 more)
 
 ### Community 3 - "usb_device_uvc.c"
 Cohesion: 0.13
 Nodes (3): get_time_millis(), video_task(), video_task2()
 
 ### Community 4 - "Expressions"
-Cohesion: 0.08
-Nodes (18): Entry, frames, name, pad, Expressions, header_, kFrameBytes, kHeaderBytes (+10 more)
+Cohesion: 0.14
+Nodes (8): Expressions, header_, kFrameBytes, kHeaderBytes, kMaxExpressions, kMaxFrames, kSlotBytes, part_
 
 ### Community 5 - "Eyes"
-Cohesion: 0.09
+Cohesion: 0.08
 Nodes (17): Eyes, blinking_, blinkStartMs_, canvas_, drawnHeight_, drawnOffsetX_, drawnOffsetY_, lastUpdateMs_ (+9 more)
 
 ### Community 7 - "web.cpp"
@@ -148,12 +146,12 @@ Cohesion: 0.12
 Nodes (14): Current Main board: Waveshare ESP32-C5-WIFI6-KIT (N16R8), EVE — Main Board Pinout, Previous Main board options, Variant A: ESP32-S3 N16R8 (DevKitC-1), Variant B: classic ESP32 (ESP32-WROOM-32 DevKit), Vision board: Freenove ESP32-S3-WROOM CAM, 1. System overview, 2. Proposed Main board pin map: ESP32-S3 N16R8 variant (+6 more)
 
 ### Community 10 - "main/src/main.cpp"
-Cohesion: 0.08
-Nodes (39): EVE backend, Robot protocol (WebSocket, `ws://<host>:8765`), Robot tools, Run, WiFi setup page (Main board), EVE dashboard, Files, Pages (+31 more)
+Cohesion: 0.06
+Nodes (45): EVE backend, Robot protocol (WebSocket, `ws://<host>:8765`), Robot tools, Run, WiFi setup page (Main board), EVE dashboard, Files, Pages (+37 more)
 
 ### Community 11 - "dashboard_server.py"
 Cohesion: 0.07
-Nodes (11): board_files(), boot_app0(), Build, find_pio(), Handler, lan_ip(), main(), manifest() (+3 more)
+Nodes (12): board_files(), boot_app0(), Build, find_pio(), firmware_version(), Handler, lan_ip(), main() (+4 more)
 
 ### Community 12 - "EVE Vision firmware"
 Cohesion: 0.29
@@ -175,28 +173,32 @@ Nodes (11): FaceResult, count, enroll_done, enroll_name, enroll_ok, identified, 
 Cohesion: 0.42
 Nodes (8): begin(), isIna219(), present(), print(), read(), readReg16(), readRegs(), writeReg8()
 
-### Community 21 - "link.cpp"
-Cohesion: 0.30
-Nodes (11): handle_line(), heartbeat_task(), link_send_enroll_result(), link_send_face(), link_send_lost(), rx_task(), send_ack(), send_json() (+3 more)
+### Community 21 - "handle_line"
+Cohesion: 0.42
+Nodes (7): faces_request_enroll(), faces_valid_name(), handle_line(), rx_task(), send_ack(), send_json(), send_to()
+
+### Community 22 - "vision.cpp"
+Cohesion: 0.10
+Nodes (10): heartbeat_task(), link_send_enroll_result(), link_send_face(), link_send_lost(), send_line(), stream_publish(), stream_set_enabled(), stream_wanted() (+2 more)
 
 ### Community 23 - "VisionStatus"
 Cohesion: 0.20
 Nodes (9): vision_status(), VisionStatus, count, fps, name, present, similarity, x (+1 more)
 
-### Community 24 - "stream.cpp"
-Cohesion: 0.29
-Nodes (3): stream_publish(), stream_set_enabled(), stream_wanted()
+### Community 24 - "Header"
+Cohesion: 0.20
+Nodes (10): Entry, frames, name, pad, Header, count, entries, magic (+2 more)
 
 ### Community 25 - "Yi"
 Cohesion: 0.06
-Nodes (8): A, de(), e, gi(), Pe, Qe(), s, Yi
+Nodes (9): A, de(), e, gi(), Pe, Qe(), s, t (+1 more)
 
 ### Community 26 - "Ne"
 Cohesion: 0.05
 Nodes (13): Ai, be, ei, Je, Le(), me(), Ne, Te() (+5 more)
 
 ### Community 27 - "app.js"
-Cohesion: 0.10
+Cohesion: 0.11
 Nodes (35): bars(), boardFirmware(), BOARDS, chatAdd(), collectImages(), connect(), consoleAdd(), consoleLines (+27 more)
 
 ### Community 28 - "oi"
@@ -219,6 +221,10 @@ Nodes (16): _, B, c, F, fi, Ft, M, Mt (+8 more)
 Cohesion: 0.27
 Nodes (3): Announcer, _local_ipv4(), run()
 
+### Community 41 - "pins.h"
+Cohesion: 0.17
+Nodes (5): encode(), fill(), set(), show(), test()
+
 ### Community 42 - "sensors_bench.cpp"
 Cohesion: 0.36
 Nodes (8): handleKey(), loop(), playTones(), pollTouch(), printMicLevel(), printServos(), recordAndPlay(), sweep()
@@ -239,10 +245,6 @@ Nodes (7): camera_init(), link_init(), app_main(), stream_init(), vision_start()
 Cohesion: 0.39
 Nodes (8): dA(), GA(), HA(), kA(), OA(), PA(), TA(), YA()
 
-### Community 49 - "Face"
-Cohesion: 0.29
-Nodes (6): Face, conf, id, ms, x, y
-
 ### Community 50 - "uvc_device_config"
 Cohesion: 0.33
 Nodes (6): uvc_device_config_t, usb_phy_init(), uvc_device_config(), uvc_device_deinit(), uvc_device_init(), usb_cam_start()
@@ -258,10 +260,6 @@ Nodes (6): bt(), jt(), Nt(), vt(), Wt(), zt()
 ### Community 53 - "P"
 Cohesion: 0.40
 Nodes (6): k(), L(), o, P(), U(), Y()
-
-### Community 54 - "leds.cpp"
-Cohesion: 0.67
-Nodes (5): encode(), fill(), set(), show(), test()
 
 ### Community 55 - "dependencies"
 Cohesion: 0.40
@@ -281,14 +279,14 @@ Nodes (3): Build, flash, test, Uno LCD test, Wiring
 
 ## Knowledge Gaps
 - **69 isolated node(s):** `kMaxExpressions`, `kMaxFrames`, `name`, `frames`, `pad` (+64 more)
-  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 382 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
-- **24 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+  These have ≤1 connection - possible missing edges or undocumented components. (Counts symbols only; 384 node(s) total have ≤1 connection when file, concept and rationale nodes are included.)
+- **21 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `_` connect `_` to `Yi`, `Ne`, `app.js`, `oi`, `i`, `li`, `Di`, `Ui`, `pi`, `kA`, `bA`, `jt`, `P`, `ke`, `ti`, `fe`, `Ge`, `Ye`, `ii`, `si`?**
-  _High betweenness centrality (0.138) - this node is a cross-community bridge._
+- **Why does `_` connect `_` to `Yi`, `Ne`, `app.js`, `oi`, `i`, `li`, `Di`, `Ui`, `pi`, `kA`, `bA`, `jt`, `P`, `ke`, `ti`, `fe`, `Ge`, `Ye`, `ii`?**
+  _High betweenness centrality (0.137) - this node is a cross-community bridge._
 - **Are the 12 inferred relationships involving `_` (e.g. with `bA()` and `jt()`) actually correct?**
   _`_` has 12 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `kMaxExpressions`, `kMaxFrames`, `name` to the rest of the system?**
@@ -300,4 +298,4 @@ _Questions this graph is uniquely positioned to answer:_
 - **Should `wifi.cpp` be split into smaller, more focused modules?**
   _Cohesion score 0.11333333333333333 - nodes in this community are weakly interconnected._
 - **Why does `Network` connect `netcfg.cpp` to `main/src/main.cpp`, `vision.cpp`?**
-  _High betweenness centrality (0.040) - this node is a cross-community bridge._
+  _High betweenness centrality (0.036) - this node is a cross-community bridge._
