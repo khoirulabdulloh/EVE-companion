@@ -14,7 +14,7 @@ Then press **Connect EVE Main** and pick the Main board's COM port (CH343 USB-UA
 | Page | What it does |
 |---|---|
 | Monitor | Uptime, free heap, WiFi, backend, Vision link, live sensors (distance, supply voltage and current, IMU, touch, head angle), what EVE says, and a message box to talk to EVE in writing. |
-| Control | Behaviour toggles (`s f v u g e`), conversation, LED/tone/mic tests, the display bench tests, and Vision commands (status, people, enroll, forget, preview, WiFi). |
+| Control | Behaviour toggles (`s f v u g e`), conversation, hardware tests (one Run button per part and Run all, with OK/FAIL and the measured value), head servo sliders, record and play back, the display bench tests, and Vision commands (status, people, enroll, forget, preview, WiFi). |
 | WiFi & backend | Scan for networks, choose one, type the password once, **Save and connect**. EVE keeps up to 5 networks and joins the strongest one in range by itself; the network is also sent to the Vision board. Remove networks, re-send them to Vision, and see which backend EVE uses. |
 | Serial | Full serial monitor with send box and log download. Lines the dashboard sends and reads itself (`#...` and `@...`) are hidden unless ticked. |
 | Flash | Flash the Main board (ESP32-C5) or the Vision board (ESP32-S3) with esptool-js: built firmware, or your own `.bin` files with offsets. Optional full erase. |
@@ -35,7 +35,9 @@ Lines starting with `#` (firmware/main/src/main.cpp, `runDashboardCommand`); eac
 
 | Line | Answer |
 |---|---|
-| `#head {"yaw":deg,"pitch":deg}`, `#head center` | `@head` the new angles (yaw ±45°, pitch ±25°, a value left out stays), or `{"error":...}` without the PCA9685 |
+| `#head {"yaw":deg,"pitch":deg}`, `#head center` | `@head {"ok":true,"yaw_deg":..,"pitch_deg":..}` (yaw ±45°, pitch ±25°, a value left out stays), or `{"ok":false,"error":...}` without the PCA9685 |
+| `#test <name>`: `i2c tof power imu touch wifi backend vision mic speaker leds display servo` | `@test {"name":..,"ok":true\|false,"detail":"short text", ...measured values}` (e.g. `distance_mm`, `volts`, `rms`). Mic and speaker answer `ok:false` during a conversation. |
+| `#test all` | every test above (servo last), one `@test` line each, then `@test {"name":"all","ok":..,"passed":n,"failed":m}` |
 | `#status` | `@status` uptime, heap, chip, firmware version and date, backend link and address, Vision online, toggles |
 | `#sensors` | `@sensors` same fields as the `read_sensors` tool |
 | `#net` | `@net` saved networks (no passwords), connection, fallback backend address |

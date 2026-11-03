@@ -7,7 +7,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.2.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.2.2";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -164,7 +164,8 @@ function handleLine(line) {
   const v = line.match(/^vision: (\{.*\})$/);
   if (v) { try { onVision(JSON.parse(v[1])); } catch {} }
   if (/^(backend|wifi|setup|vision): /.test(line) && !v) event(line);
-  if (/^(tone|mic|record): |^end the conversation first|^Servos: /.test(line)) $("actInfo").textContent = line;
+  if (/^record: |^end the conversation first/.test(line)) $("actInfo").textContent = line;
+  if (/^servo: /.test(line)) $("headInfo").textContent = line;
   if (/^EVE Main boot/.test(line)) { event("EVE Main restarted"); setTimeout(() => { send("#status"); send("#net"); }, 1500); }
   if (/^(Guru Meditation|abort\(\)|Backtrace)/.test(line)) event("crash: " + line);
 }
@@ -175,6 +176,7 @@ function onJson(tag, d) {
   else if (tag === "net") onNet(d);
   else if (tag === "scan") renderScan(d);
   else if (tag === "head") renderHead(d);
+  else if (tag === "test") renderTest(d);
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
 
@@ -297,8 +299,12 @@ $("btnForget").onclick = () => {
 // Head servos: "#head {yaw, pitch}" on slider release and from the buttons, answered with "@head {...}".
 function headSend(arg) { send("#head " + (typeof arg === "string" ? arg : JSON.stringify(arg))); }
 function renderHead(d) {
-  if (d.error) { $("headInfo").textContent = d.error; return; }
-  $("headInfo").textContent = `Head at yaw ${Math.round(d.yaw_deg)}°, pitch ${Math.round(d.pitch_deg)}°.`;
+  const info = $("headInfo");
+  info.classList.toggle("bad", !d.ok);
+  info.classList.toggle("ok", !!d.ok);
+  if (!d.ok) { info.textContent = "Error: " + (d.error || "no answer"); return; }
+  info.textContent = `OK: yaw ${Math.round(d.yaw_deg)}°, pitch ${Math.round(d.pitch_deg)}°.`;
+  $("tHead").textContent = `${Math.round(d.yaw_deg)}° / ${Math.round(d.pitch_deg)}°`;
   for (const [id, v] of [["yaw", d.yaw_deg], ["pitch", d.pitch_deg]]) {
     $(id).value = Math.round(v);
     $(id + "Val").textContent = Math.round(v) + "°";
@@ -312,6 +318,42 @@ document.querySelectorAll("[data-head]").forEach((b) => (b.onclick = () => {
   if (!serial.writer) return alert("Connect EVE Main first.");
   headSend(b.dataset.head === "center" ? "center" : JSON.parse(b.dataset.head));
 }));
+
+// Hardware tests: "#test <name>" answers one "@test {name, ok, detail, ...}" line; "all" ends with a summary.
+const TESTS = [["i2c", "I2C bus"], ["tof", "Distance (VL53L0X)"], ["power", "Power (INA219)"], ["imu", "IMU (MPU6050)"],
+  ["touch", "Touch pad"], ["wifi", "WiFi"], ["backend", "Backend"], ["vision", "Vision board"], ["mic", "Microphone"],
+  ["speaker", "Speaker (3 beeps)"], ["leds", "LED ring"], ["display", "Display"], ["servo", "Head servos (moves)"]];
+$("testTable").tBodies[0].innerHTML = TESTS.map(([id, label]) =>
+  `<tr><td>${label}</td><td><span class="badge" id="tb-${id}">–</span></td><td class="small" id="td-${id}"></td>
+   <td style="text-align:right"><button class="btn sm" data-test="${id}">Run</button></td></tr>`).join("");
+function runTests(name) {
+  if (!serial.writer) return alert("Connect EVE Main first.");
+  for (const [id] of name === "all" ? TESTS : [[name]]) {
+    $("tb-" + id).className = "badge"; $("tb-" + id).textContent = "running";
+  }
+  $("testSummary").className = "note small";
+  if (name === "all") $("testSummary").textContent = "Running all tests (about 15 s; the head moves at the end)…";
+  send("#test " + name);
+}
+document.querySelectorAll("[data-test]").forEach((b) => (b.onclick = () => runTests(b.dataset.test)));
+$("btnTestAll").onclick = () => runTests("all");
+function renderTest(d) {
+  if (d.name === "all") {
+    $("testSummary").className = "note small " + (d.ok ? "ok" : "bad");
+    $("testSummary").textContent = `${now()}: ${d.passed} passed, ${d.failed} failed.`;
+    return;
+  }
+  const badge = $("tb-" + d.name);
+  if (!badge) return;
+  badge.className = "badge " + (d.ok ? "ok" : "bad");
+  badge.textContent = d.ok ? "OK" : "FAIL";
+  let html = esc(d.detail || "");
+  if (d.name === "mic" && d.rms != null) {  // log scale: rms 10 .. 32768
+    const pct = Math.max(0, Math.min(100, (Math.log10(Math.max(d.rms, 10)) - 1) / 3.5 * 100));
+    html += `<span class="level"><i style="width:${pct}%"></i></span>`;
+  }
+  $("td-" + d.name).innerHTML = `${html} <span class="muted">${now()}</span>`;
+}
 
 function onVision(d) {
   if (d.t === "status") {

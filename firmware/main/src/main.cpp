@@ -5,13 +5,15 @@
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
-// e = greet known faces by name on/off,
+// e = greet known faces by name on/off, m = head servo test,
 // a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend),
 // answered with one JSON line starting with @ (see runDashboardCommand),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
 // Voice, emotions and idle behaviors come in later tasks (see PLAN.md).
 #include <Arduino.h>
+#include <WiFi.h>
+#include <Wire.h>
 
 #include "audio.h"
 #include "backend.h"
@@ -60,28 +62,76 @@ uint32_t greetedMs = 0;
 constexpr uint32_t kGreetAgainMs = 10 * 60 * 1000;
 
 // The tests block the eyes while they run; that is fine for a bench check.
+// Speaker test: three beeps (low, mid, high), 0.3 s each at about 1/8 full scale.
 void playTone() {
   int16_t block[256];
-  uint32_t phase = 0;
-  for (uint32_t sent = 0; sent < AUDIO_RATE / 2; sent += 256) {  // 0.5 s at 440 Hz, about 1/8 full scale
-    for (int i = 0; i < 256; i++, phase++) block[i] = 4000 * sinf(2 * PI * 440 * phase / AUDIO_RATE);
-    audio::write(block, 256);
+  for (const float hz : {440.0f, 880.0f, 1320.0f}) {
+    uint32_t phase = 0;
+    for (uint32_t sent = 0; sent < AUDIO_RATE * 3 / 10; sent += 256) {
+      for (int i = 0; i < 256; i++, phase++) block[i] = 4000 * sinf(2 * PI * hz * phase / AUDIO_RATE);
+      audio::write(block, 256);
+    }
+    memset(block, 0, sizeof(block));
+    for (int i = 0; i < 12; i++) audio::write(block, 256);  // short gap
   }
-  Serial.println("tone: done");
+  Serial.println("tone: 3 beeps done (440, 880, 1320 Hz)");
+}
+
+// Head sweep: center, left, right, up, down, center, one line per step.
+bool servoTest() {
+  if (!servosFound) {
+    Serial.println("servo: PCA9685 not found at 0x40 (check I2C wiring and power)");
+    return false;
+  }
+  const struct { const char* name; float yaw, pitch; } steps[] = {
+      {"center", 0, 0}, {"left", 30, 0}, {"right", -30, 0}, {"up", 0, 15}, {"down", 0, -15}, {"center", 0, 0}};
+  servos::enable(true);
+  for (const auto& s : steps) {
+    servos::setAngle(kServoYaw, s.yaw);
+    servos::setAngle(kServoPitch, s.pitch);
+    Serial.printf("servo: %s (yaw %.0f, pitch %.0f)\n", s.name, s.yaw, s.pitch);
+    delay(700);
+  }
+  Serial.println("servo: done (no movement? check the 5 V servo rail)");
+  return true;
+}
+
+// Rough loudness classes for the mic test; a quiet room measured rms 150-300 (2026-11-03).
+const char* micLevelName(float rms) { return rms < 600 ? "quiet" : rms < 5000 ? "speech" : "loud"; }
+
+// Mic test: `blocks` x 100 ms, each block printed when `perBlock`, then one result line.
+// Returns false when the mic gave no samples.
+bool measureMic(int blocks, bool perBlock, float& rms, int& peak) {
+  int16_t block[1600];  // 100 ms
+  float sum = 0;
+  size_t total = 0;
+  peak = 0;
+  for (int n = 0; n < blocks; n++) {
+    const size_t got = audio::read(block, 1600);
+    int blockPeak = 0;
+    float blockSum = 0;
+    for (size_t i = 0; i < got; i++) {
+      blockPeak = max(blockPeak, abs(block[i]));
+      blockSum += float(block[i]) * block[i];
+    }
+    if (perBlock) Serial.printf("mic: %u samples, rms %.0f, peak %d\n", got, got ? sqrtf(blockSum / got) : 0.0f, blockPeak);
+    peak = max(peak, blockPeak);
+    sum += blockSum;
+    total += got;
+  }
+  rms = total ? sqrtf(sum / total) : 0;
+  if (total == 0) {
+    Serial.println("mic: no samples (I2S read failed)");
+    return false;
+  }
+  Serial.printf("mic: result rms %.0f, peak %d (%s)\n", rms, peak, micLevelName(rms));
+  return true;
 }
 
 void printMicLevel() {
-  int16_t block[1600];  // 100 ms
-  for (int n = 0; n < 30; n++) {
-    const size_t got = audio::read(block, 1600);
-    int peak = 0;
-    float sum = 0;
-    for (size_t i = 0; i < got; i++) {
-      peak = max(peak, abs(block[i]));
-      sum += float(block[i]) * block[i];
-    }
-    Serial.printf("mic: %u samples, rms %.0f, peak %d\n", got, got ? sqrtf(sum / got) : 0.0f, peak);
-  }
+  float rms;
+  int peak;
+  measureMic(30, true, rms, peak);
 }
 
 void recordAndPlay() {
@@ -554,7 +604,151 @@ void runNetworkCommand(const String& cmd) {
   }
 }
 
-// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", plus the
+// Hardware tests ("#test <name>", dashboard Control page). Each answers one line:
+// @test {"name", "ok", "detail": short text, measured values}. "all" runs every test, the servo last.
+const char* const kTests[] = {"i2c", "tof", "power", "imu", "touch", "wifi", "backend", "vision",
+                              "mic", "speaker", "leds", "display", "servo"};
+
+bool i2cPresent(uint8_t addr) {
+  Wire.beginTransmission(addr);
+  return Wire.endTransmission() == 0;
+}
+
+bool testOne(const String& name, JsonObject r) {
+  r["name"] = name;
+  bool ok = false;
+  String detail;
+  const bool audioBusy = backend::inConversation();
+  if (name == "i2c") {
+    JsonArray found = r["found"].to<JsonArray>();
+    for (uint8_t a = 1; a < 127; a++) {
+      if (i2cPresent(a)) found.add(String("0x") + String(a, HEX));
+    }
+    const uint8_t expected[] = {0x29, 0x40, 0x41, 0x68};
+    JsonArray missing = r["missing"].to<JsonArray>();
+    for (const uint8_t a : expected) {
+      if (!i2cPresent(a)) missing.add(String("0x") + String(a, HEX));
+    }
+    ok = missing.size() == 0;
+    detail = ok ? String(found.size()) + " devices, all expected found" : "missing devices (see list)";
+  } else if (name == "tof") {
+    const sensors::Readings s = sensors::read();
+    ok = s.tof;
+    if (ok) r["distance_mm"] = s.distanceMm;
+    detail = !ok ? "VL53L0X not found at 0x29" : s.distanceMm < 0 ? "nothing in range" : String(s.distanceMm) + " mm";
+  } else if (name == "power") {
+    const sensors::Readings s = sensors::read();
+    ok = s.power;
+    if (ok) {
+      r["volts"] = roundf(s.busVolts * 100) / 100;
+      r["current_ma"] = lroundf(s.currentMa);
+    }
+    detail = ok ? String(s.busVolts, 2) + " V, " + String(lroundf(s.currentMa)) + " mA" : "INA219 not found at 0x41";
+  } else if (name == "imu") {
+    const sensors::Readings s = sensors::read();
+    if (s.imu) {
+      const float g = sqrtf(s.accG[0] * s.accG[0] + s.accG[1] * s.accG[1] + s.accG[2] * s.accG[2]);
+      JsonArray acc = r["accel_g"].to<JsonArray>();
+      JsonArray gyro = r["gyro_dps"].to<JsonArray>();
+      for (int i = 0; i < 3; i++) {
+        acc.add(roundf(s.accG[i] * 100) / 100);
+        gyro.add(roundf(s.gyroDps[i] * 10) / 10);
+      }
+      ok = g > 0.8f && g < 1.2f;  // at rest the accelerometer reads 1 g
+      detail = String("|accel| ") + String(g, 2) + " g" + (ok ? "" : ", expected about 1 g at rest");
+    } else {
+      detail = "MPU6050 not found at 0x68";
+    }
+  } else if (name == "touch") {
+    r["pad_1"] = digitalRead(PIN_TOUCH_1) == HIGH;
+    if (PIN_TOUCH_2 >= 0) r["pad_2"] = digitalRead(PIN_TOUCH_2) == HIGH;
+    ok = true;
+    detail = String("pad 1 ") + (r["pad_1"] ? "touched" : "not touched") + "; touch it and run again";
+  } else if (name == "wifi") {
+    ok = WiFi.status() == WL_CONNECTED;
+    if (ok) {
+      r["ssid"] = WiFi.SSID();
+      r["ip"] = WiFi.localIP().toString();
+      r["rssi"] = WiFi.RSSI();
+    }
+    detail = ok ? WiFi.SSID() + ", " + WiFi.localIP().toString() + ", " + WiFi.RSSI() + " dBm"
+                : netcfg::inSetup() ? "EVE-Setup page open" : "not connected";
+  } else if (name == "backend") {
+    ok = backend::isConnected();
+    r["address"] = backend::address();
+    detail = ok ? "connected to " + backend::address() : backend::address().isEmpty() ? "not found yet" : "connecting to " + backend::address();
+  } else if (name == "vision") {
+    String answer;
+    JsonDocument v;
+    ok = vision::request("{\"cmd\":\"status\"}", "status", answer, 2000) && !deserializeJson(v, answer);
+    if (ok) r["version"] = v["version"] | "";
+    detail = ok ? String("answered, firmware ") + (v["version"] | "without version")
+                : vision::isOnline() ? "online but no status answer in 2 s" : "no answer (offline: check the UART wiring)";
+  } else if (name == "mic" && !audioBusy) {
+    float rms;
+    int peak;
+    ok = measureMic(20, false, rms, peak);
+    if (ok) {
+      r["rms"] = lroundf(rms);
+      r["peak"] = peak;
+      r["level"] = micLevelName(rms);
+    }
+    detail = ok ? String("rms ") + lroundf(rms) + ", peak " + peak + " (" + micLevelName(rms) + ")" : "no samples from the mic (I2S)";
+  } else if (name == "speaker" && !audioBusy) {
+    playTone();
+    ok = true;
+    detail = "3 beeps played (low, mid, high); listen";
+  } else if (name == "mic" || name == "speaker") {
+    detail = "end the conversation first";
+  } else if (name == "leds") {
+    const uint8_t colors[][3] = {{255, 0, 0}, {0, 255, 0}, {0, 0, 255}};
+    for (const auto& c : colors) {
+      leds::set(true, c[0], c[1], c[2], 30);
+      delay(400);
+    }
+    leds::set(false, 0, 0, 0, 0);
+    ok = true;
+    detail = "red, green, blue; watch the ring";
+#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
+  } else if (name == "display") {
+    for (const uint16_t c : {ST77XX_RED, ST77XX_GREEN, ST77XX_BLUE}) {
+      eyes.tft().fillScreen(c);
+      delay(400);
+    }
+    eyes.invalidate();
+    ok = true;
+    detail = "red, green, blue; watch the screen";
+#endif
+  } else if (name == "servo") {
+    ok = servoTest();
+    detail = ok ? "center, left, right, up, down, center; watch the head (needs the 5 V servo rail)"
+                : "PCA9685 not found at 0x40";
+  } else {
+    detail = "unknown test";
+  }
+  r["ok"] = ok;
+  r["detail"] = detail;
+  return ok;
+}
+
+void runTest(const String& name) {
+  if (name != "all") {
+    JsonDocument doc;
+    testOne(name, doc.to<JsonObject>());
+    printJsonLine("@test ", doc);
+    return;
+  }
+  int passed = 0, failed = 0;
+  for (const char* t : kTests) {
+    JsonDocument doc;
+    (testOne(t, doc.to<JsonObject>()) ? passed : failed)++;
+    printJsonLine("@test ", doc);
+  }
+  Serial.printf("@test {\"name\":\"all\",\"ok\":%s,\"passed\":%d,\"failed\":%d}\n", failed ? "false" : "true", passed,
+                failed);
+}
+
+// Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", plus the
 // network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
@@ -587,6 +781,10 @@ void runDashboardCommand(String cmd) {
     netcfg::printScan();
   } else if (cmd == "net") {
     netcfg::printStatus();
+  } else if (cmd.startsWith("test ")) {
+    String name = cmd.substring(5);
+    name.trim();
+    runTest(name);
   } else if (cmd == "head center" || cmd.startsWith("head ")) {
     // "#head {yaw, pitch}" in degrees (left out = keep), "#head center"; same limits as move_head.
     JsonDocument in;
@@ -595,7 +793,7 @@ void runDashboardCommand(String cmd) {
       args["yaw_deg"] = 0;
       args["pitch_deg"] = 0;
     } else if (deserializeJson(in, cmd.substring(5))) {
-      Serial.println("@head {\"error\":\"bad JSON\"}");
+      Serial.println("@head {\"ok\":false,\"error\":\"bad JSON\"}");
       return;
     } else {
       if (!in["yaw"].isNull()) args["yaw_deg"] = in["yaw"].as<float>();
@@ -605,6 +803,7 @@ void runDashboardCommand(String cmd) {
     if (servosFound) {
       runTool("move_head", args.as<JsonObjectConst>(), doc.to<JsonObject>());
     } else {
+      doc["ok"] = false;
       doc["error"] = "PCA9685 not found at 0x40 (check I2C wiring and power)";
     }
     printJsonLine("@head ", doc);
@@ -628,9 +827,11 @@ void printHelp() {
   Serial.println("  w  LED ring test (red, green, blue, white, chase)");
   Serial.println("  n  WiFi setup page on the EVE-Setup network (also touch pad 2 held 5 s)");
   Serial.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
+  Serial.println("  #test all|i2c|tof|power|imu|touch|wifi|backend|vision|mic|speaker|leds|display|servo  hardware test, one @test line each");
   Serial.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Serial.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
-  Serial.println("  t tone, l mic level, r record and play back (not during a conversation)");
+  Serial.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
+  Serial.println("  m head servo test: center, left, right, up, down, center");
   Serial.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
   Serial.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
 }
@@ -667,6 +868,7 @@ void runCommand(char key) {
       return;
     case 't': playTone(); break;
     case 'l': printMicLevel(); break;
+    case 'm': servoTest(); break;
     case 'r': recordAndPlay(); break;
     case 'x': displaySlowTest(); break;
     case 'z': displaySpeedSweep(); break;

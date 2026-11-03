@@ -20,6 +20,8 @@ void loop();                   // call every loop iteration
 void send(const char* json, bool echo = true);  // one command line, e.g. {"cmd":"ping"}; echo = print it
 void printStatus();
 bool isOnline();     // heartbeat seen within the last 3 s
+// Sends a command and waits (blocking, running loop()) for an answer line with "t":type.
+bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs);
 const Face& face();  // latest face event
 bool faceIsNew();    // true once per face event received since the last call
 }  // namespace vision

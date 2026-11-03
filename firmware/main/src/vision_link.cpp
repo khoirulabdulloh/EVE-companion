@@ -17,6 +17,8 @@ bool online = false;
 uint32_t linesIn = 0;
 Face latest;
 bool faceNew = false;
+String reply;          // latest line that is not an event (an answer to a command)
+uint32_t replies = 0;  // counts those lines
 
 void handleLine() {
   linesIn++;
@@ -39,6 +41,10 @@ void handleLine() {
     }
   }
   const bool event = heartbeat || faceEvent || line.indexOf("\"t\":\"lost\"") >= 0;
+  if (!event) {
+    reply = line;
+    replies++;
+  }
   if (!event || verbose) Serial.printf("vision: %s\n", line.c_str());
 }
 }  // namespace
@@ -74,6 +80,20 @@ void printStatus() {
                 lastHeartbeatMs ? millis() - lastHeartbeatMs : 0, verbose ? "on" : "off");
 }
 bool isOnline() { return online; }
+
+bool request(const char* json, const char* type, String& answer, uint32_t timeoutMs) {
+  const uint32_t before = replies;
+  const String want = String("\"t\":\"") + type + "\"";
+  send(json, false);
+  for (const uint32_t start = millis(); millis() - start < timeoutMs; delay(5)) {
+    loop();
+    if (replies != before && reply.indexOf(want) >= 0) {
+      answer = reply;
+      return true;
+    }
+  }
+  return false;
+}
 
 const Face& face() { return latest; }
 
