@@ -12,6 +12,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "stream.h"
+#include "version.h"
 #include "vision.h"
 #include "wifi.h"
 
@@ -92,6 +93,7 @@ static void handle_line(uart_port_t from, const char *line) {
     VisionStatus v = vision_status();
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "t", "status");
+    cJSON_AddStringToObject(out, "version", EVE_VISION_VERSION);
     cJSON_AddBoolToObject(out, "present", v.present);
     cJSON_AddNumberToObject(out, "faces", v.count);
     cJSON_AddStringToObject(out, "id", v.name.c_str());

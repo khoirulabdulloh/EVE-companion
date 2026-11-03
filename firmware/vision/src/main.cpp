@@ -9,6 +9,7 @@
 #include "nvs_flash.h"
 #include "stream.h"
 #include "usb_cam.h"
+#include "version.h"
 #include "vision.h"
 #include "web.h"
 #include "wifi.h"
@@ -16,7 +17,7 @@
 static const char *TAG = "main";
 
 extern "C" void app_main() {
-  ESP_LOGI(TAG, "EVE Vision boot");
+  ESP_LOGI(TAG, "EVE Vision boot | firmware " EVE_VISION_VERSION);
   esp_err_t err = nvs_flash_init();
   if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
     ESP_ERROR_CHECK(nvs_flash_erase());
