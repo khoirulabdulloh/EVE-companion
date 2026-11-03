@@ -1,12 +1,9 @@
 #include "expressions.h"
 
+#if !defined(EVE_DISPLAY_OLED)  // the OLED build draws its expressions in oled_faces.cpp
+
 #include <Arduino.h>
 #include <string.h>
-
-namespace {
-// OLED only: a pixel is lit when its brightness (0..255, weighted 0.3 R, 0.6 G, 0.1 B) is above this.
-constexpr int kLitThreshold = 60;
-}  // namespace
 
 int Expressions::begin() {
   header_ = Header{};
@@ -42,26 +39,6 @@ bool Expressions::drawFrame(Screen& screen, int expression, int frame) {
   if (esp_partition_mmap(part_, offset, kFrameBytes, ESP_PARTITION_MMAP_DATA, &ptr, &handle) != ESP_OK) {
     return false;
   }
-#if defined(EVE_DISPLAY_OLED)
-  // Nearest-pixel scale from 320x240 to the screen size, then a brightness threshold. The frame is
-  // stored as native RGB565 (the LCD path byte-swaps while sending).
-  const uint16_t* px = static_cast<const uint16_t*>(ptr);
-  const int w = screen.width();
-  const int h = screen.height();
-  screen.clearDisplay();
-  for (int y = 0; y < h; y++) {
-    const int sy = (y * 240 + 120) / h;
-    const uint16_t* row = px + sy * 320;
-    for (int x = 0; x < w; x++) {
-      const uint16_t c = row[(x * 320 + 160) / w];
-      const int r = (c >> 11) << 3, g = ((c >> 5) & 0x3F) << 2, b = (c & 0x1F) << 3;
-      // The outer 1-pixel frame stays dark: image borders turn into lines at the screen edge otherwise.
-      const bool edge = x == 0 || y == 0 || x == w - 1 || y == h - 1;
-      if (!edge && r * 3 + g * 6 + b > kLitThreshold * 10) screen.drawPixel(x, y, OLED_WHITE);
-    }
-  }
-  screen.display();
-#else
   // drawRGBBitmap with a const pointer takes Adafruit GFX's per-pixel PROGMEM path (about 1.3 s per
   // frame on the C5). writePixels streams the whole frame; on ESP32 it byte-swaps while sending and
   // never writes to the buffer, so the read-only flash mapping is safe.
@@ -69,7 +46,8 @@ bool Expressions::drawFrame(Screen& screen, int expression, int frame) {
   screen.setAddrWindow(0, 0, 320, 240);
   screen.writePixels(const_cast<uint16_t*>(static_cast<const uint16_t*>(ptr)), 320 * 240);
   screen.endWrite();
-#endif
   esp_partition_munmap(handle);
   return true;
 }
+
+#endif  // !EVE_DISPLAY_OLED

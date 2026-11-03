@@ -1,10 +1,26 @@
-// Full-screen expression images stored raw in the `expr` flash partition (ESP32-S3 build).
-// Format is written by tools/make_expr_bin.py; keep the two in sync.
+// Expressions. LCD build: full-screen images stored raw in the `expr` flash partition; the format is
+// written by tools/make_expr_bin.py, keep the two in sync. OLED build: drawn by code, see below.
 #pragma once
 
-#include <esp_partition.h>
-
 #include "eyes.h"  // Screen: the display type of this build
+
+#if defined(EVE_DISPLAY_OLED)
+// OLED build: the expressions are drawn by code (oled_faces.cpp), with the same names as the image
+// folders, so set_expression and the backend do not change. Each one is a loop of kFrames frames.
+class Expressions {
+ public:
+  static constexpr int kFrames = 16;
+  static constexpr uint32_t kFrameMs = 100;  // one loop = 1.6 s
+
+  int begin();  // returns the number of expressions
+  int count() const;
+  int find(const char* name) const;  // -1 if unknown
+  const char* name(int expression) const;
+  int frameCount(int expression) const;
+  bool drawFrame(Screen& screen, int expression, int frame);  // clears, draws and sends one frame
+};
+#else
+#include <esp_partition.h>
 
 class Expressions {
  public:
@@ -17,8 +33,7 @@ class Expressions {
   int find(const char* name) const;  // -1 if unknown
   const char* name(int expression) const { return header_.entries[expression].name; }
   int frameCount(int expression) const;
-  // Draws one frame full-screen. Returns false on error. On the 128x64 OLED the 320x240 color frame
-  // is scaled down and turned into black and white (bright pixels lit).
+  // Draws one frame full-screen. Returns false on error.
   bool drawFrame(Screen& screen, int expression, int frame);
 
  private:
@@ -42,3 +57,4 @@ class Expressions {
   const esp_partition_t* part_ = nullptr;
   Header header_{};
 };
+#endif  // EVE_DISPLAY_OLED

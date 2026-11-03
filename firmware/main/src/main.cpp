@@ -1,5 +1,5 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
-// images from the `expr` flash partition are played one after another when present.
+// images from the `expr` flash partition (LCD build) or code-drawn animations (OLED build, oled_faces.cpp) are shown one after another.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, x = slow hand-driven display test, y = display speed ladder, q = CLK or DIN check, z = display SPI speed sweep, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
@@ -36,6 +36,12 @@ uint32_t nextExpressionMs = 0;
 int requestedExpression = -1;      // set by the set_expression tool, drawn by loop()
 uint32_t expressionHoldUntil = 0;  // the code-drawn eyes stay hidden until then
 constexpr uint32_t kExpressionHoldMs = 6000;
+#if defined(EVE_DISPLAY_OLED)
+int activeExpression = 0;  // the one being animated while expressionHoldUntil is set
+int expressionFrame = 0;
+uint32_t nextExpressionFrameMs = 0;
+constexpr uint32_t kDemoHoldMs = 3200;  // two loops of the animation
+#endif
 #endif
 // Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
 constexpr float kYawLimitDeg = 45;
@@ -1312,7 +1318,37 @@ void loop() {
     sensors::print();
     nextSensorMs = now + 1000;
   }
-#if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
+#if defined(EVE_DISPLAY_OLED)
+  // Code-drawn expressions (oled_faces.cpp): each is an animation loop, played without blocking.
+  if (requestedExpression >= 0) {
+    activeExpression = requestedExpression;
+    requestedExpression = -1;
+    expressionFrame = 0;
+    nextExpressionFrameMs = 0;
+    expressionHoldUntil = now + kExpressionHoldMs;
+    nextExpressionMs = expressionHoldUntil + 4000;
+  } else if (expressionHoldUntil == 0 && expressions.count() > 0 && now >= nextExpressionMs &&
+             !backend::inConversation()) {
+    activeExpression = demoExpression;  // idle demo: show each expression in turn
+    demoExpression = (demoExpression + 1) % expressions.count();
+    expressionFrame = 0;
+    nextExpressionFrameMs = 0;
+    expressionHoldUntil = now + kDemoHoldMs;
+    nextExpressionMs = expressionHoldUntil + 6000;
+  }
+  if (expressionHoldUntil != 0) {
+    if (now < expressionHoldUntil) {
+      if (now >= nextExpressionFrameMs) {
+        expressions.drawFrame(eyes.screen(), activeExpression, expressionFrame);
+        expressionFrame = (expressionFrame + 1) % expressions.frameCount(activeExpression);
+        nextExpressionFrameMs = now + Expressions::kFrameMs;
+      }
+      return;
+    }
+    expressionHoldUntil = 0;
+    eyes.invalidate();  // back to the code-drawn idle eyes
+  }
+#elif defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   if (requestedExpression >= 0) {
     const int index = requestedExpression;
     requestedExpression = -1;
