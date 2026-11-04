@@ -114,7 +114,7 @@ Camera and SD pins are fixed by the board; they are taken from Freenove's own sk
 | Camera (fixed) | XCLK / SIOD / SIOC | 15 / 4 / 5 | SCCB (I2C) to the sensor |
 | | D0–D7 (Y2–Y9) | 11, 9, 8, 10, 12, 18, 17, 16 | |
 | | VSYNC / HREF / PCLK | 6 / 7 / 13 | |
-| SD card (fixed, unused) | CMD / CLK / D0 | 38 / 39 / 40 | Not used by the firmware; faces are stored in flash |
+| SD card (fixed) | CMD / CLK / D0 | 38 / 39 / 40 | SDMMC 1-bit. Face store since firmware 0.5.0 (`/sd/eve/faces.bin`, card must be FAT32); without a card the faces stay in the flash `storage` partition |
 | Link to Main | UART1 TX | 42 | To Main RX (C5 GPIO 5; Variant A GPIO 40, Variant B GPIO 16) |
 | | UART1 RX | 41 | From Main TX (C5 GPIO 25; Variant A GPIO 41, Variant B GPIO 17) |
 | USB-OTG port | D− / D+ | 19 / 20 | USB webcam (UVC) |

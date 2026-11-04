@@ -25,6 +25,12 @@
 // User request 2026-11-04: picture 90 degrees clockwise.
 #define CAM_ROTATE_DEFAULT 90
 
+// microSD slot (fixed by the board, Freenove SDMMC example), used in 1-bit mode for the face store.
+// No clash with the camera or the link pins.
+#define SD_PIN_CMD 38
+#define SD_PIN_CLK 39
+#define SD_PIN_D0 40
+
 // Link to the Main board (UART1). Cross-wired: Vision TX -> Main RX (GPIO 40),
 // Vision RX <- Main TX (GPIO 41).
 #define LINK_TX_PIN 42

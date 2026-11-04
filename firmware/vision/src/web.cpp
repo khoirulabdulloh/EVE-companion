@@ -106,6 +106,13 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
   cJSON_AddNumberToObject(j, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));  // WiFi/TCP buffers
   cJSON_AddNumberToObject(j, "heap_int_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(j, "heap_psram", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+  const FaceStore st = faces_store();
+  cJSON_AddStringToObject(j, "store", st.where);
+  cJSON_AddNumberToObject(j, "samples", st.samples);
+  cJSON_AddNumberToObject(j, "store_total_kb", st.total_kb);
+  cJSON_AddNumberToObject(j, "store_free_kb", st.free_kb);
+  cJSON_AddNumberToObject(j, "room_samples", st.room_samples);
   cJSON_AddStringToObject(j, "version", EVE_VISION_VERSION);
   cJSON_AddStringToObject(j, "slot", esp_ota_get_running_partition()->label);
   cJSON *people = cJSON_AddArrayToObject(j, "people");

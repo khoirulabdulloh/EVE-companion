@@ -20,8 +20,19 @@ struct FaceResult {
   std::string enroll_name;
 };
 
-// Mounts the "storage" flash partition at /faces and loads the store.
+// Where the enrolled faces are kept and how much room is left.
+struct FaceStore {
+  const char *where = "flash";  // "sd" (SD card, /sd/eve/faces.bin) or "flash" (storage partition)
+  int samples = 0;
+  int record_bytes = 0;      // bytes per sample in the store (and in PSRAM)
+  uint32_t total_kb = 0, free_kb = 0;
+  uint32_t room_samples = 0;  // about how many more samples fit (store space and PSRAM)
+};
+
+// Mounts the SD card at /sd and the "storage" flash partition at /faces, then loads the store: from the
+// card when one is in (moving faces found in flash onto it once), else from flash. Samples sit in PSRAM.
 bool faces_init();
+FaceStore faces_store();
 
 // Runs detection on an RGB565 frame. With identify=true also runs recognition
 // on the largest face. Performs a pending enrollment if one was requested.

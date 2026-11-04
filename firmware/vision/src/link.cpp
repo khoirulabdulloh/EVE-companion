@@ -10,6 +10,7 @@
 #include "camera.h"
 #include "config.h"
 #include "driver/uart.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
 #include "esp_timer.h"
@@ -142,6 +143,13 @@ static void handle_line(Chan from, const char *line) {
     cJSON_AddStringToObject(out, "link_last", s_tcp_fd >= 0 ? "connected" : s_tcp_last);
     cJSON_AddBoolToObject(out, "main_ip_manual", nvs_ip("manual") != 0);
     cJSON_AddStringToObject(out, "enroll", faces_enroll_message().c_str());
+    const FaceStore st = faces_store();
+    cJSON_AddStringToObject(out, "store", st.where);
+    cJSON_AddNumberToObject(out, "samples", st.samples);
+    cJSON_AddNumberToObject(out, "store_free_kb", st.free_kb);
+    cJSON_AddNumberToObject(out, "room_samples", st.room_samples);
+    cJSON_AddNumberToObject(out, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(out, "heap_psram", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     cJSON *people = cJSON_AddArrayToObject(out, "people");
     for (const auto &p : faces_list()) {
       cJSON *o = cJSON_CreateObject();
