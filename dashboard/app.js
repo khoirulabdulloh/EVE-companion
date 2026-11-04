@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.6.3";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.7.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -27,6 +27,7 @@ for (const b of document.querySelectorAll("#nav button")) {
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
     if (b.dataset.page === "wifi" && linked()) send("#net");
     if (b.dataset.page === "profile" && linked()) { send("#name"); send("#profile"); }
+    if ((b.dataset.page === "faces") !== faces.open) facesOpen(b.dataset.page === "faces");
   };
 }
 
@@ -608,11 +609,11 @@ const cam = { on: false, last: "" };
 try { const c = JSON.parse(localStorage.getItem(CAM_KEY) || "{}"); $("cHost").value = c.host || ""; $("cUser").value = c.user || ""; } catch {}
 const camHost = () => $("cHost").value.trim() || $("cHost").placeholder;
 
-async function visionApi(action) {
+async function visionApi(action, args) {
   if (!local.on) throw new Error("the camera needs this page from START_DASHBOARD.bat (local helper)");
   const r = await fetch("api/vision", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ host: camHost(), user: $("cUser").value || "admin", pass: $("cPass").value || "admin", action }),
+    body: JSON.stringify({ host: camHost(), user: $("cUser").value || "admin", pass: $("cPass").value || "admin", action, args }),
   });
   const j = await r.json();
   if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
@@ -641,6 +642,7 @@ function renderCam(s) {
 async function camStart() {
   $("btnCam").disabled = true;
   try {
+    await facesPreviewStop();  // Vision serves one viewer at a time
     await visionApi("stream_on");
     const s = await visionApi("status");
     $("camImg").src = `http://${camHost().replace(/:\d+$/, "")}:${s.stream_port}/stream?t=${encodeURIComponent(s.token)}`;
@@ -678,6 +680,205 @@ async function camStop() {
 
 $("btnCam").onclick = () => (cam.on ? camStop() : camStart());
 $("camImg").onerror = () => { if (cam.on) $("camInfo").textContent = "No picture: the stream stopped (Vision restarted or another viewer has it)."; };
+
+// ---------------------------------------------------------------- faces page (Vision board)
+// Enrollment, forgetting and the accuracy test go through the local helper like the camera above (same
+// Vision address and login). Vision's /api/status carries the enrollment progress ("enroll") and the
+// last face check ("quality"); firmware/vision/src/faces.cpp writes those texts.
+const faces = { open: false, preview: false, polling: false, people: [] };
+const faceNameOk = (n) => /^[A-Za-z0-9 _-]{1,31}$/.test(n) && n !== "unknown" && n !== "other";
+
+// The preview is Vision's MJPEG stream, which serves one viewer: the Monitor camera stops first.
+async function facesPreviewStart() {
+  $("btnFcPreview").disabled = true;
+  try {
+    if (cam.on) await camStop();
+    await visionApi("stream_on");
+    const s = await visionApi("status");
+    $("fcImg").src = `http://${camHost().replace(/:\d+$/, "")}:${s.stream_port}/stream?t=${encodeURIComponent(s.token)}`;
+    $("fcImg").hidden = false;
+    $("fcOff").hidden = true;
+    faces.preview = true;
+    $("btnFcPreview").textContent = "Preview off";
+    renderFaces(s);
+  } catch (e) {
+    $("fcVision").textContent = e.message;
+  } finally {
+    $("btnFcPreview").disabled = false;
+  }
+}
+
+async function facesPreviewStop() {
+  if (!faces.preview) return;
+  faces.preview = false;
+  $("fcImg").src = "";
+  $("fcImg").hidden = true;
+  $("fcOff").hidden = false;
+  $("fcFace").hidden = true;
+  $("btnFcPreview").textContent = "Preview on";
+  try { await visionApi("stream_off"); } catch {}
+}
+
+// Turns Vision's enrollment text into progress, a hint and the reason a sample was skipped.
+//   "Look at the camera: taking 8 samples for X"            started
+//   "Sample 3/8 for X taken, now turn slightly right"       sample 3 taken, next hint
+//   "Sample 3/8 for X: size 52 px, ...: face too small, ..." sample 3 skipped, reason at the end
+//   "Stored 8 samples for X (8 in total)"                   done; "Enroll of X ..." stopped or failed
+function parseEnroll(msg) {
+  let m = msg.match(/^Look at the camera: taking (\d+) samples for (.+)$/);
+  if (m) return { active: true, got: 0, want: +m[1], kind: "", hint: "Look straight at the camera" };
+  m = msg.match(/^Sample (\d+)\/(\d+) for .+? taken, now (.+)$/);
+  if (m) return { active: true, got: +m[1], want: +m[2], kind: "ok", hint: `Sample ${m[1]} taken. Now ${m[3]}.` };
+  m = msg.match(/^Sample (\d+)\/(\d+) for .+?: (.+)$/);
+  if (m) {
+    const parts = m[3].split(": ");
+    const why = parts[parts.length - 1];
+    return { active: true, got: +m[1] - 1, want: +m[2], kind: "warn", hint: why.charAt(0).toUpperCase() + why.slice(1),
+             detail: parts.length > 1 ? "Last check: " + m[3] : "" };
+  }
+  if (/^Stored \d+ samples/.test(msg)) return { active: false, done: true, kind: "ok", hint: msg };
+  if (/^Enroll of /.test(msg)) return { active: false, kind: "bad", hint: msg };
+  return { active: false, kind: "", hint: msg || "Ready" };
+}
+
+function renderFaces(s) {
+  const portrait = s.rotate === 90 || s.rotate === 270;  // keep the upright 3:4 picture in its own shape
+  $("fcCam").style.cssText = portrait ? "aspect-ratio:3/4;max-width:300px;margin:0 auto" : "";
+  const known = s.present && s.id && s.id !== "unknown";
+  $("fcFace").hidden = !(faces.preview && s.present);
+  $("fcFace").className = "face" + (known ? " known" : "");
+  $("fcFace").textContent = s.present ? `${known ? s.id : "unknown"} ${known && s.conf ? Math.round(s.conf * 100) + "%" : ""}` : "";
+  $("fcVision").textContent = `Vision v${s.version || "?"} at ${camHost()}`;
+
+  const e = parseEnroll(s.enroll || "");
+  faces.enrolling = e.active;
+  const hint = $("fcHint");
+  hint.className = "note" + (e.kind ? " " + e.kind : "");
+  hint.textContent = e.hint;
+  $("fcDetail").textContent = e.detail || (!e.active && s.present && s.quality ? "Last face check: " + s.quality : "");
+  if (e.want) {
+    $("fcProg").style.width = Math.round((100 * e.got) / e.want) + "%";
+    $("fcProgTx").textContent = `${e.got} / ${e.want} samples`;
+  } else if (e.done) {
+    $("fcProg").style.width = "100%";
+    $("fcProgTx").textContent = "done";
+  }
+  $("btnFcEnroll").disabled = e.active;
+
+  const people = s.people || [];
+  const key = people.map((p) => p.id + ":" + p.samples).join("|");
+  if (key !== faces.key) {
+    faces.key = key;
+    faces.people = people;
+    const tb = $("fcPeople").tBodies[0];
+    tb.innerHTML = people.map((p) => `<tr><td><b>${esc(p.id)}</b></td><td>${p.samples}</td>`
+      + `<td style="text-align:right"><button class="btn sm danger" data-forget="${esc(p.id)}">Forget</button></td></tr>`).join("");
+    $("fcEmpty").hidden = people.length > 0;
+    const sel = $("fcLabel"), keep = sel.value;
+    sel.innerHTML = `<option value="other">someone not enrolled</option>` + people.map((p) => `<option>${esc(p.id)}</option>`).join("");
+    if ([...sel.options].some((o) => o.value === keep)) sel.value = keep;
+  }
+  if (s.samples !== undefined) {
+    $("fcStore").textContent = `${s.samples} samples on the ${s.store === "sd" ? "SD card" : "flash"}`
+      + (s.room_samples !== undefined ? `, room for ${s.room_samples} more` : "")
+      + (s.threshold !== undefined ? ` · match threshold ${s.threshold.toFixed(2)}, margin ${s.margin.toFixed(2)}` : "");
+  }
+}
+
+const fcPct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : "–");
+const fcScores = (o) => (o && o.n ? `${o.min.toFixed(2)} / ${o.avg.toFixed(2)} / ${o.max.toFixed(2)} (${o.n})` : "–");
+
+function renderFcTest(t) {
+  const n = t.frames;
+  const rows = [
+    ["Status", t.active ? `running, in front of the camera: ${t.label === "other" ? "someone not enrolled" : t.label}` : "stopped"],
+    ["Checks / skipped (poor view)", `${n} / ${t.skipped}`],
+    ["Correct", `${t.correct} (${fcPct(t.correct, n)})`],
+    ["Wrong person (false accept)", `${t.false_accept} (${fcPct(t.false_accept, n)})`],
+    ["Not recognised (false reject)", `${t.false_reject} (${fcPct(t.false_reject, n)})`],
+    ["Own-person score min / avg / max", fcScores(t.genuine)],
+    ["Best other-person score min / avg / max", fcScores(t.impostor)],
+    ["Suggested threshold", t.suggested_threshold !== undefined
+      ? t.suggested_threshold.toFixed(2) + (t.genuine_pass_at_suggested !== undefined ? `, own person passes ${Math.round(100 * t.genuine_pass_at_suggested)}% of checks` : "")
+      : "needs a test with someone not enrolled (or two enrolled people)"],
+  ];
+  $("fcTest").tBodies[0].innerHTML = rows.map(([k, v]) => `<tr><td class="muted">${esc(k)}</td><td>${esc(v)}</td></tr>`).join("");
+  faces.testActive = t.active;
+}
+
+async function refreshFcTest() {
+  try { renderFcTest(await visionApi("test")); } catch (e) { $("fcTestMsg").textContent = e.message; }
+}
+
+// Polls while the page is open, and until a running enrollment ends. One request at a time: while it
+// streams, Vision sometimes takes seconds to answer.
+async function facesPoll() {
+  if (faces.polling) return;
+  faces.polling = true;
+  let first = true;
+  while (faces.open || faces.enrolling) {
+    try {
+      renderFaces(await visionApi("status"));
+      if (first || faces.testActive) await refreshFcTest();
+      first = false;
+    } catch (e) {
+      $("fcVision").textContent = e.message;
+    }
+    await new Promise((r) => setTimeout(r, 700));
+  }
+  faces.polling = false;
+}
+
+function facesOpen(open) {
+  faces.open = open;
+  if (open) {
+    $("fcNoHelper").hidden = local.on;
+    if (local.on) facesPoll();
+  } else {
+    facesPreviewStop();  // no JPEG work on Vision while nobody looks
+  }
+}
+
+$("btnFcPreview").onclick = () => (faces.preview ? facesPreviewStop() : facesPreviewStart());
+$("fcImg").onerror = () => { if (faces.preview) $("fcHint").textContent = "No picture: the stream stopped (Vision restarted or another viewer has it)."; };
+$("btnFcEnroll").onclick = async () => {
+  const name = $("fcName").value.trim();
+  if (!faceNameOk(name)) return alert("Use 1-31 letters, digits, space, _ or - (not \"unknown\" or \"other\").");
+  if (faces.people.some((p) => p.id === name) && !confirm(`${name} is already enrolled. Add more samples?`)) return;
+  const n = Math.min(15, Math.max(1, Number($("fcCount").value) || 8));
+  try {
+    const r = await visionApi("enroll", { name, n });
+    if (!r.ok) return alert(r.msg);
+    faces.enrolling = true;
+    $("fcProg").style.width = "0%";
+    facesPoll();
+  } catch (e) {
+    alert(e.message);
+  }
+};
+$("fcPeople").onclick = async (ev) => {
+  const name = ev.target.dataset?.forget;
+  if (!name || !confirm(`Delete every face sample of "${name}" on the Vision board?`)) return;
+  try {
+    const r = await visionApi("forget", { name });
+    if (!r.ok) alert(r.msg);
+    renderFaces(await visionApi("status"));
+  } catch (e) {
+    alert(e.message);
+  }
+};
+async function testSet(args) {
+  try {
+    const r = await visionApi("test_set", args);
+    $("fcTestMsg").textContent = r.ok ? "" : r.msg;
+  } catch (e) {
+    $("fcTestMsg").textContent = e.message;
+  }
+  refreshFcTest();
+}
+$("btnFcTestStart").onclick = () => testSet({ on: 1, label: $("fcLabel").value });
+$("btnFcTestStop").onclick = () => testSet({ on: 0 });
+$("btnFcTestReset").onclick = () => { if (confirm("Clear the test totals?")) testSet({ on: 0, reset: 1 }); };
 
 // ---------------------------------------------------------------- local helper (START_DASHBOARD.bat)
 const local = { on: false, info: null };
