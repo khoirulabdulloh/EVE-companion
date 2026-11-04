@@ -69,7 +69,7 @@ BOARDS = {
         "build_dirs": [r"C:\pio\eve-vision\.pio\build\eve_vision" if WINDOWS else "",
                        os.path.join(ROOT, "firmware", "vision", ".pio", "build", "eve_vision")],
         # ota_data_initial.bin resets the OTA slot choice (partitions.csv), so a USB flash boots app0.
-        "images": [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("ota_data_initial.bin", 0x6F0000),
+        "images": [("bootloader.bin", 0x0), ("partitions.bin", 0x8000), ("ota_data_initial.bin", 0x790000),
                    ("firmware.bin", 0x10000)],
     },
 }

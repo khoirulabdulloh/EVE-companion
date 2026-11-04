@@ -47,16 +47,18 @@ From PowerShell. ESP-IDF's component manager unpacks components inside the proje
 |---|---|---|---|
 | nvs | 0x9000 | 24 KB | WiFi networks |
 | phy_init | 0xf000 | 4 KB | |
-| app0 | 0x10000 | 3.4 MB | firmware slot 1 |
-| app1 | 0x380000 | 3.4 MB | firmware slot 2 (OTA) |
-| otadata | 0x6f0000 | 8 KB | which slot boots |
-| storage | 0x700000 | 1 MB | enrolled faces (FAT) |
+| app0 | 0x10000 | 3.75 MB | firmware slot 1 |
+| app1 | 0x3d0000 | 3.75 MB | firmware slot 2 (OTA) |
+| otadata | 0x790000 | 8 KB | which slot boots |
+| storage | 0x792000 | 440 KB | fallback face store (FAT) when no SD card mounts |
 
-Before 0.3.0 one 7 MB `factory` app filled 0x10000 to 0x700000. `nvs` and `storage` kept their offsets and sizes, so upgrading keeps the saved WiFi networks and enrolled faces. The new table must be flashed once over USB (`build.ps1 -t upload --upload-port COM7`, or the dashboard's Flash page via USB), which also writes `ota_data_initial.bin` at 0x6f0000; after that updates can go over WiFi. A USB flash always starts the board from app0 again.
+Enrolled faces live on the microSD card (`/sd/eve/faces.bin`, FAT32 only, checked at boot) since 0.5.0; `storage` only holds them when no card mounts.
 
-Space is tight: firmware 0.3.1 is 3,562,287 bytes, 98.8% of a 3,604,480-byte slot (about 41 KB free). The face models are about 1.5 MB of that (embedded as rodata). If the app outgrows the slot, move the models to their own flash partitions (`HUMAN_FACE_*_MODEL_IN_FLASH_PARTITION` in the esp-dl components): both slots then share one copy and each app shrinks to about 2 MB.
+0.5.1 changed the table: app slots grew from 3.4 MB (0x370000) to 3.75 MB (0x3C0000), and `storage` shrank from 1 MB to 440 KB. `nvs` kept its offset, so the saved WiFi networks survive. `storage` moved, so it is formatted empty on the first boot (faces on the SD card are not touched). A new table must be flashed once over USB (`build.ps1 -t upload --upload-port COMx`, or the dashboard's Flash page via USB), which also writes `ota_data_initial.bin` at 0x790000; after that updates can go over WiFi. A USB flash always starts the board from app0 again. Before 0.3.0 one 7 MB `factory` app filled 0x10000 to 0x700000.
 
-To wipe all enrolled faces from flash completely: `pio pkg exec -p tool-esptoolpy -- esptool.py erase_region 0x700000 0x100000` (see `partitions.csv`).
+The face models are about 1.5 MB of the app (embedded as rodata). If the app outgrows the slot, move the models to their own flash partitions (`HUMAN_FACE_*_MODEL_IN_FLASH_PARTITION` in the esp-dl components): both slots then share one copy and each app shrinks to about 2 MB.
+
+To wipe the flash face store completely: `pio pkg exec -p tool-esptoolpy -- esptool.py erase_region 0x792000 0x6E000` (see `partitions.csv`). Faces on the SD card are removed with the dashboard's forget buttons or by deleting `eve/faces.bin` on the card.
 
 ## UART protocol
 

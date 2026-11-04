@@ -311,7 +311,7 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
             <div class="row" style="margin-top:8px" id="fBuildBtns" hidden><button class="btn sm" id="btnBuild">Build on this PC</button><button class="btn sm" id="btnReloadFw">Refresh</button></div></div>
           <div id="fFilesBox" hidden style="margin-top:10px">
             <div id="fFiles"></div><button class="btn sm" id="btnAddFile">Add file</button>
-            <div class="small muted" style="margin-top:6px">A merged image goes at 0x0. Separate files: for the Main board (C5) bootloader 0x2000, partitions 0x8000, boot_app0 0xe000, firmware 0x10000; for the Vision board bootloader 0x0, partitions 0x8000, ota_data_initial 0x6f0000, firmware 0x10000.</div>
+            <div class="small muted" style="margin-top:6px">A merged image goes at 0x0. Separate files: for the Main board (C5) bootloader 0x2000, partitions 0x8000, boot_app0 0xe000, firmware 0x10000; for the Vision board bootloader 0x0, partitions 0x8000, ota_data_initial 0x790000, firmware 0x10000.</div>
           </div>
           <label class="row small" style="margin-top:12px"><input type="checkbox" id="fErase"> Erase the whole flash first</label>
           <div class="note warn small" id="fEraseWarn" hidden>Erasing deletes saved WiFi networks, and on the Main board the expression images; on the Vision board it deletes enrolled faces.</div>
