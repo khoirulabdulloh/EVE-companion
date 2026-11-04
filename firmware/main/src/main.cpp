@@ -1515,7 +1515,9 @@ void loop() {
     }
   }
   if (backend::inConversation()) noteActivity();
-  if (!asleep && sleepTimeoutMin > 0 && !ota::active() && now - lastActivityMs > sleepTimeoutMin * 60000UL) {
+  // millis(), not now: noteActivity() above may have set lastActivityMs after now, and now - lastActivityMs
+  // would then wrap to a huge value and put EVE to sleep at once (0.8.6 bug: she fell asleep right after waking).
+  if (!asleep && sleepTimeoutMin > 0 && !ota::active() && millis() - lastActivityMs > sleepTimeoutMin * 60000UL) {
     fallAsleep("idle");
   }
   if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
