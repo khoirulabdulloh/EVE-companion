@@ -44,6 +44,7 @@ Lines starting with `#` (firmware/main/src/main.cpp, `runDashboardCommand`); eac
 | `#test all` | every test above (servo last), one `@test` line each, then `@test {"name":"all","ok":..,"passed":n,"failed":m}` |
 | `#name`, `#name <text>` | `@name {"name":".."}`; a new name (up to 24 characters) is saved in flash and sent to the backend |
 | `#sleep`, `#sleep {"timeout_min":5,"voice_wake":true,"voice_rms":1000,"voice_ms":400}`, `#sleep now`, `#sleep wake` | `@sleep {"asleep":false,"timeout_min":5,"idle_s":42,"voice_wake":true,"voice_rms":1000,"voice_ms":400}` (Main 0.8.6+, also in `@status` as `sleep`); given fields are saved in flash; timeout 0 = never, 0-720 min |
+| `#mood`, `#mood {"on":true,"brightness":30}` | `@mood {"on":true,"manual":false,"brightness":30,"mood":"neutral"}` (Main 0.8.7+, also in `@status` as `mood`); LED rings follow the face and voice; `on` and `brightness` are saved in flash; `on: true` also ends a `set_lights` override (`manual`) |
 | `#profile`, `#profile clear`, `#profile set <field> <value>` | `@profile {"profile":{...},"saved":[..]\|"cleared":true\|"error":".."}` from the backend; fields `name age health_notes mood mood_note`, empty value forgets a field |
 | `#status` | `@status` robot name, uptime, heap, chip, firmware version and date, app slot, backend link and address, Vision online and `vision_link` (`uart`, `wifi` = UART link down and Vision reached over WiFi, `none`), toggles |
 | `#sensors` | `@sensors` same fields as the `read_sensors` tool |

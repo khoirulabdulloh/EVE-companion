@@ -8,7 +8,7 @@
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
 // e = greet known faces by name on/off, m = head servo test,
-// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend, #name, #profile, #sleep),
+// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend, #name, #profile, #sleep, #mood),
 // answered with one JSON line starting with @ (see runDashboardCommand),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
@@ -70,6 +70,11 @@ uint16_t voiceWakeMs = 400;
 constexpr uint32_t kVoiceWakeQuietMs = 1500;  // after the conversation ends, so the reply's tail is not heard
 uint32_t wakeListenFromMs = 0;  // 0 = not listening
 int voicedMs = 0;
+// Mood lights: the LED rings follow the face and voice (see kMoods). set_lights takes over until it is called
+// with "auto" (or #mood {"on":true}); #mood {"on","brightness"} is kept in flash (NVS "eve").
+bool moodLights = true;
+bool lightsManual = false;  // set_lights is in charge
+uint8_t moodBrightness = 30;  // percent
 // Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
 constexpr float kYawLimitDeg = 45;
 constexpr float kPitchLimitDeg = 25;
@@ -1026,6 +1031,89 @@ void runVisionIpCommand(String arg) {
   Console.printf("@vision {\"main_ip\":\"%s\"}\n", arg.c_str());
 }
 
+// --- Mood lights: one color per mood; sleepy breathes slowly, talking follows the reply's loudness. ---
+struct Mood {
+  const char* name;
+  uint32_t color;
+  float level;  // of moodBrightness
+};
+const Mood kMoods[] = {
+    {"neutral", 0x40A0FF, 0.6f},  // calm light blue while idle
+    {"curious", 0x00E0FF, 1.0f},  // listening: brighter cyan
+    {"talking", 0x30FF90, 1.0f},  // speaking: mint, brightness follows the voice
+    {"happy", 0xFFC020, 1.0f},    {"sad", 0x2040FF, 0.5f},     {"crying", 0x1030FF, 0.6f},
+    {"confused", 0xB040FF, 0.9f}, {"cool", 0x00FFD0, 1.0f},    {"tasty", 0xFF7010, 1.0f},
+    {"sleepy", 0x5020B0, 0.4f},   // asleep: dim violet, slow breathing
+};
+
+const Mood& moodFor(const char* name) {
+  for (const Mood& m : kMoods) {
+    if (strcmp(m.name, name) == 0) return m;
+  }
+  return kMoods[0];
+}
+
+// What EVE's face shows now, by name (also without a display).
+const char* currentMood() {
+  if (asleep) return "sleepy";
+#if defined(EVE_DISPLAY_OLED)
+  if (expressionHoldUntil != 0) return expressions.name(heldExpression);
+#endif
+  if (backend::inConversation()) return backend::isSpeaking() ? "talking" : "curious";
+  return "neutral";
+}
+
+// Every loop; writes the rings at most every 40 ms, and only on a change (or once a second, after a test).
+void updateMoodLights(uint32_t now) {
+  static uint32_t nextMs = 0, lastWriteMs = 0;
+  static uint32_t lastValue = 0xFFFFFFFF;
+  if (!moodLights || lightsManual || now < nextMs) return;
+  nextMs = now + 40;
+  const Mood& m = moodFor(currentMood());
+  float level = m.level;
+  if (strcmp(m.name, "sleepy") == 0) level *= 0.25f + 0.75f * (0.5f + 0.5f * sinf(now * (2 * PI / 6000.0f)));
+  if (strcmp(m.name, "talking") == 0) level *= 0.35f + 0.65f * backend::speechLevel();
+  const float pct = moodBrightness * level;
+  const uint32_t value = (m.color & 0xFFFFFF) | (uint32_t(lroundf(pct * 2)) << 24);
+  if (value == lastValue && now - lastWriteMs < 1000) return;
+  lastValue = value;
+  lastWriteMs = now;
+  leds::set(moodBrightness > 0, m.color >> 16, (m.color >> 8) & 0xFF, m.color & 0xFF, pct);
+}
+
+void fillMoodStatus(JsonObject o) {
+  o["on"] = moodLights;
+  o["manual"] = lightsManual;
+  o["brightness"] = moodBrightness;
+  o["mood"] = currentMood();
+}
+
+// "#mood" shows, "#mood {on, brightness}" changes and saves (on = true also ends a set_lights override).
+void runMoodCommand(String arg) {
+  arg.trim();
+  if (!arg.isEmpty()) {
+    JsonDocument in;
+    if (deserializeJson(in, arg)) {
+      Console.println("@mood {\"error\":\"bad JSON\"}");
+      return;
+    }
+    if (!in["on"].isNull()) {
+      moodLights = in["on"].as<bool>();
+      if (moodLights) lightsManual = false;
+      if (!moodLights) leds::set(false, 0, 0, 0, 0);
+    }
+    if (!in["brightness"].isNull()) moodBrightness = constrain(in["brightness"].as<int>(), 0, 100);
+    Preferences prefs;
+    prefs.begin("eve", false);
+    prefs.putBool("mood_on", moodLights);
+    prefs.putUChar("mood_pct", moodBrightness);
+    prefs.end();
+  }
+  JsonDocument doc;
+  fillMoodStatus(doc.to<JsonObject>());
+  printJsonLine("@mood ", doc);
+}
+
 // --- Sleep: idle timeout, wake sources (touch, typed message, voice), settings in NVS "eve". ---
 const char* const kTouchWakeNote = "(The person just woke you up by touching you. Say a short, sleepy good morning.)";
 const char* const kVoiceWakeNote =
@@ -1073,6 +1161,8 @@ void loadSleepSettings() {
     voiceWake = prefs.getBool("vw_on", voiceWake);
     voiceWakeRms = prefs.getUShort("vw_rms", voiceWakeRms);
     voiceWakeMs = prefs.getUShort("vw_ms", voiceWakeMs);
+    moodLights = prefs.getBool("mood_on", moodLights);
+    moodBrightness = min<uint8_t>(prefs.getUChar("mood_pct", moodBrightness), 100);
     prefs.end();
   }
 }
@@ -1121,7 +1211,7 @@ void runSleepCommand(String arg) {
 }
 
 // Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
-// "#profile", "#vision ip", "#sleep", plus the network commands above. Each answer is one line: "@tag " + JSON.
+// "#profile", "#vision ip", "#sleep", "#mood", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
@@ -1153,6 +1243,7 @@ void runDashboardCommand(String cmd) {
     toggles["g"] = followFace;
     toggles["e"] = greetFaces;
     fillSleepStatus(doc["sleep"].to<JsonObject>());
+    fillMoodStatus(doc["mood"].to<JsonObject>());
     printJsonLine("@status ", doc);
   } else if (cmd == "sensors") {
     JsonDocument args;
@@ -1201,6 +1292,8 @@ void runDashboardCommand(String cmd) {
     runVisionIpCommand(cmd.substring(9));
   } else if (cmd == "sleep" || cmd.startsWith("sleep ")) {
     runSleepCommand(cmd.substring(5));
+  } else if (cmd == "mood" || cmd.startsWith("mood ")) {
+    runMoodCommand(cmd.substring(4));
   } else {
     Console.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }
@@ -1227,6 +1320,8 @@ void printHelp() {
   Console.println("  #sleep | #sleep now | #sleep wake | #sleep {\"timeout_min\":5,\"voice_wake\":true,\"voice_rms\":1000,\"voice_ms\":400}");
   Console.printf("     idle sleep after %u min (0 = never), voice wake %s; now %s\n", sleepTimeoutMin, onOff(voiceWake),
                 asleep ? "asleep" : "awake");
+  Console.printf("  #mood | #mood {\"on\":true,\"brightness\":30}  LED rings follow the face and voice (%s, %u %%%s)\n",
+                onOff(moodLights), moodBrightness, lightsManual ? ", set_lights in charge" : "");
   Console.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Console.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Console.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
@@ -1367,6 +1462,15 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["pitch_deg"] = pitch;
   } else if (strcmp(name, "set_lights") == 0) {
     // Arguments left out keep the current setting. Default when first turned on: warm white, 50 %.
+    // Takes the rings over from the mood lights until a call with "auto": true.
+    if (args["auto"] | false) {
+      lightsManual = false;
+      result["ok"] = true;
+      result["auto"] = true;
+      result["note"] = "your lights follow your face and voice again";
+      return;
+    }
+    lightsManual = true;
     static bool on = false;
     static uint32_t color = 0xFFB060;
     static float brightness = 50;
@@ -1520,6 +1624,7 @@ void loop() {
   if (!asleep && sleepTimeoutMin > 0 && !ota::active() && millis() - lastActivityMs > sleepTimeoutMin * 60000UL) {
     fallAsleep("idle");
   }
+  updateMoodLights(now);
   if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
     listenForWake(now);
   } else {

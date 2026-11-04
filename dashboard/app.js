@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.7.1";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.7.2";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -262,6 +262,7 @@ function onJson(tag, d) {
   else if (tag === "name") renderName(d);
   else if (tag === "profile") renderProfile(d);
   else if (tag === "sleep") renderSleep(d, true);
+  else if (tag === "mood") renderMood(d);
   else if (tag === "vision") event(d.error ? "Vision address: " + d.error : "Vision address sent: " + (d.main_ip || "cleared (mDNS)"));
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
@@ -293,6 +294,7 @@ function renderStatus(d) {
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
   renderSleep(d.sleep, false);
+  renderMood(d.mood);
   if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
   $("backendNow").innerHTML = d.backend_addr
     ? `In use: <b>${esc(d.backend_addr)}</b> ${d.backend ? '<span class="badge ok">connected</span>' : '<span class="badge">connecting</span>'}`
@@ -371,6 +373,17 @@ $("btnSleepSave").onclick = () => {
   if (!isNaN(num("slMs"))) msg.voice_ms = num("slMs");
   send("#sleep " + JSON.stringify(msg));
 };
+// Mood lights (Main 0.8.7+): "#mood" answers "@mood {on, manual, brightness, mood}", also in @status as "mood".
+function renderMood(m) {
+  if (!m) { $("mdState").textContent = "Main < 0.8.7"; return; }
+  $("mdState").textContent = !m.on ? "mati" : m.manual ? "diatur set_lights" : m.mood;
+  $("mdState").className = "badge" + (m.on && !m.manual ? " ok" : "");
+  $("mdOn").checked = m.on && !m.manual;
+  if (document.activeElement !== $("mdPct")) { $("mdPct").value = m.brightness; $("mdPctVal").textContent = m.brightness + "%"; }
+}
+$("mdOn").onchange = () => send("#mood " + JSON.stringify({ on: $("mdOn").checked }));
+$("mdPct").oninput = () => ($("mdPctVal").textContent = $("mdPct").value + "%");
+$("mdPct").onchange = () => send("#mood " + JSON.stringify({ brightness: parseInt($("mdPct").value, 10) }));
 $("btnSleepNow").onclick = () => send("#sleep now");
 $("btnSleepWake").onclick = () => send("#sleep wake");
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => send(b.dataset.cmd)));

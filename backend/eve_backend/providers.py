@@ -58,12 +58,15 @@ def robot_tools(expressions: list[str]) -> list[dict]:
         {
             "type": "function",
             "name": "set_lights",
-            "description": "Control your LED rings: turn them on or off, set a color, dim or brighten them. "
-                           "color: '#RRGGBB'. brightness: 0 to 100 percent. "
-                           "A value you leave out keeps its current setting.",
+            "description": "Control your LED rings. By themselves they follow your face and voice (a color "
+                           "for each mood). Only call this when the person asks for a light: turn them on or off, "
+                           "set a color, dim or brighten them; your lights then stay that way until you call it "
+                           "with auto true, which hands them back to your moods. color: '#RRGGBB'. brightness: 0 "
+                           "to 100 percent. A value you leave out keeps its current setting.",
             "parameters": {
                 "type": "object",
                 "properties": {
+                    "auto": {"type": "boolean"},
                     "on": {"type": "boolean"},
                     "color": {"type": "string", "pattern": "^#[0-9a-fA-F]{6}$"},
                     "brightness": {"type": "number", "minimum": 0, "maximum": 100},

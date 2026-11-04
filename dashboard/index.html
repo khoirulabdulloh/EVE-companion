@@ -179,6 +179,11 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
         <div class="card"><h2>Behaviour <small>toggles reset on reboot</small></h2>
           <div id="toggles"></div>
         </div>
+        <div class="card" lang="id"><h2>Lampu mood <small>LED ikut ekspresi dan suara (#mood)</small><span class="sp"></span><span class="badge" id="mdState">–</span></h2>
+          <div class="toggle"><span>LED mengikuti ekspresi</span><label class="switch"><input type="checkbox" id="mdOn"><span></span></label></div>
+          <label class="f" style="margin-top:8px">Kecerahan <b id="mdPctVal">30%</b><input type="range" id="mdPct" min="0" max="100" step="5" value="30"></label>
+          <div class="note small" style="margin-top:10px">Netral biru muda, mendengar cyan, bicara hijau mint (ikut suara), senang kuning, sedih biru, bingung ungu, cool tosca, lapar oranye, tidur ungu redup bernapas. Kalau EVE disuruh menyalakan lampu warna tertentu, lampu mood berhenti sampai diminta kembali atau switch ini dinyalakan lagi.</div>
+        </div>
         <div class="card" lang="id"><h2>Sleep <small>disimpan di EVE Main (#sleep)</small><span class="sp"></span><span class="badge" id="slState">–</span></h2>
           <div class="row"><label class="f" style="flex:1">Sleep timeout (menit)<input type="number" id="slMin" min="0" max="720" step="1" placeholder="5"></label>
             <label class="f" style="flex:1">Voice wake: level (rms)<input type="number" id="slRms" min="200" max="20000" step="50" placeholder="1000"></label>
