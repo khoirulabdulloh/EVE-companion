@@ -2,7 +2,8 @@
 // commands typed on the serial monitor, and keeps the latest face.
 // Two transports carry the same JSON lines: UART (preferred while its heartbeats arrive), and a TCP link
 // over WiFi. Main runs the TCP link server (TCP port 7070, mDNS service _evelink._tcp on eve.local);
-// Vision finds it, connects and logs in with LINK_TOKEN. Main never looks Vision up itself.
+// Vision connects to the address Main sends it over UART (link_target), else finds Main by mDNS, and logs
+// in with LINK_TOKEN. Main never looks Vision up itself.
 #pragma once
 
 #include <Arduino.h>

@@ -37,6 +37,9 @@ static SemaphoreHandle_t s_tx_lock;
 static int s_tcp_fd = -1;  // TCP link to Main's link server, -1 = none; changed with s_tx_lock held
 static int s_tcp_sessions = 0;           // sessions Main accepted since boot
 static const char *s_tcp_last = "never";  // why the last session ended
+static volatile uint32_t s_target_ip = 0;    // Main's address from link_target (UART), 0 = none
+static volatile uint16_t s_target_port = MAIN_LINK_PORT;
+static volatile int64_t s_target_us = 0;     // esp_timer time of the last link_target
 
 static uint32_t nvs_ip(const char *key);
 static bool set_manual_main_ip(const char *ip);
@@ -152,6 +155,15 @@ static void handle_line(Chan from, const char *line) {
   } else if (strcmp(c, "wifi_remove") == 0) {
     const cJSON *ssid = cJSON_GetObjectItem(msg, "ssid");
     send_ack(from, c, cJSON_IsString(ssid) && wifi_remove(ssid->valuestring));
+  } else if (strcmp(c, "link_target") == 0) {  // from Main every 30 s over UART; no answer
+    const cJSON *ip = cJSON_GetObjectItem(msg, "ip");
+    const cJSON *port = cJSON_GetObjectItem(msg, "port");
+    in_addr a = {};
+    if (cJSON_IsString(ip) && inet_aton(ip->valuestring, &a)) {
+      s_target_ip = a.s_addr;
+      s_target_port = cJSON_IsNumber(port) ? (uint16_t)port->valueint : MAIN_LINK_PORT;
+      s_target_us = esp_timer_get_time();
+    }
   } else if (strcmp(c, "main_ip") == 0) {  // Main's address for the TCP link; "" = find it by mDNS
     const cJSON *ip = cJSON_GetObjectItem(msg, "ip");
     send_ack(from, c, cJSON_IsString(ip) && set_manual_main_ip(ip->valuestring));
@@ -209,8 +221,9 @@ static void heartbeat_task(void *) {
 }
 
 // ---- TCP link: this board is the client of Main's link server (Main 0.8.0+). Main's address: the one set
-// by {"cmd":"main_ip"} (for networks that block mDNS), else the last good session's, else mDNS
-// (_evelink._tcp, then eve.local). Both addresses are kept in NVS ("link": "manual", "ip").
+// by {"cmd":"main_ip"} (for networks that block mDNS), else the one Main sends over UART (link_target,
+// Main 0.8.3+), else the last good session's, else mDNS (_evelink._tcp, then eve.local). mDNS is skipped
+// while link_target keeps arriving. "manual" and the last good address are kept in NVS ("link").
 
 static uint32_t nvs_ip(const char *key) {  // 0 = none
   nvs_handle_t h;
@@ -345,9 +358,11 @@ static void tcp_task(void *) {
     if (!wifi_ip().empty()) {
       uint16_t port = MAIN_LINK_PORT;
       const uint32_t manual = nvs_ip("manual");
-      uint32_t ip = manual ? manual : nvs_ip("ip");
+      const bool target = s_target_ip && esp_timer_get_time() - s_target_us < LINK_TARGET_MS * 1000LL;
+      if (!manual && target) port = s_target_port;
+      uint32_t ip = manual ? manual : target ? s_target_ip : nvs_ip("ip");
       int s = ip ? connect_to(ip, port) : -1;
-      if (s < 0 && !manual) {  // cached address gone or never known: ask mDNS
+      if (s < 0 && !manual && !target) {  // no address from Main, cached one gone or never known: ask mDNS
         ip = find_main_ip(&port);
         s = ip ? connect_to(ip, port) : -1;
       }

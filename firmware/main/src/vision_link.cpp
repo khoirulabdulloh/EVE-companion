@@ -27,6 +27,7 @@ constexpr uint32_t kOfflineMs = 3000;  // no heartbeat for this long = that tran
 constexpr uint32_t kDropMs = 5000;     // TCP client silent this long (or no hello yet): close it
 constexpr uint32_t kTcpHbMs = 1000;    // Main's heartbeat to Vision over TCP
 constexpr uint16_t kLinkPort = 7070;
+constexpr uint32_t kTargetEveryMs = 30000;  // link_target to Vision over UART, see sendTarget()
 HardwareSerial link(1);
 WiFiServer server(kLinkPort);
 WiFiClient client;
@@ -42,6 +43,8 @@ String visionFw;  // from Vision's hello
 uint32_t sessions = 0;  // TCP logins since boot
 String dropWhy;         // why the TCP link last closed
 uint32_t dropMs = 0;
+uint32_t targetMs = 0;  // millis() of the last link_target sent
+IPAddress targetIp;     // address in that link_target
 Via via = Via::None;
 uint32_t linesIn = 0;
 Face latest;
@@ -180,6 +183,18 @@ void runTcp() {
     tcpWriteLine(hb);
   }
 }
+// While UART works, tells Vision where the link server is: {"cmd":"link_target","ip":"...","port":7070}.
+// Vision then connects straight to it, without mDNS. Sent when UART comes up, when Main's IP changes and
+// every 30 s. Vision does not answer it.
+void sendTarget() {
+  if (!fresh(uartHbMs) || WiFi.status() != WL_CONNECTED) return;
+  const IPAddress ip = WiFi.localIP();
+  const uint32_t now = millis();
+  if (ip == targetIp && targetMs && now - targetMs < kTargetEveryMs) return;
+  link.printf("{\"cmd\":\"link_target\",\"ip\":\"%s\",\"port\":%u}\n", ip.toString().c_str(), kLinkPort);
+  targetIp = ip;
+  targetMs = now;
+}
 }  // namespace
 
 void begin() { link.begin(115200, SERIAL_8N1, PIN_VISION_RX, PIN_VISION_TX); }
@@ -196,9 +211,13 @@ void loop() {
     }
   }
   runTcp();
+  sendTarget();
   const Via now = fresh(uartHbMs) ? Via::Uart : clientAuthed && fresh(tcpHbMs) ? Via::Tcp : Via::None;
   if (now != via) {
-    if (now == Via::Uart) Console.println("vision: online (UART)");
+    if (now == Via::Uart) {
+      Console.println("vision: online (UART)");
+      targetMs = 0;  // tell Vision where the link server is right away
+    }
     else if (now == Via::Tcp) Console.println("vision: online over the TCP link (no UART heartbeat)");
     else Console.println("vision: offline (no heartbeat for 3 s)");
     via = now;

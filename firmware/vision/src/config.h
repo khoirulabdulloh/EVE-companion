@@ -41,3 +41,4 @@
 #define MAIN_MDNS_NAME "eve"
 #define MAIN_LINK_PORT 7070
 #define LINK_DROP_MS 5000  // nothing from Main this long: close and reconnect
+#define LINK_TARGET_MS 60000  // Main's link_target (UART) counts this long; after that mDNS again
