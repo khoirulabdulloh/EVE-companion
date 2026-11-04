@@ -302,6 +302,21 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
           <div class="note small" style="margin-top:10px" id="profileInfo">Personal health data: only save it with the person's consent. It goes over USB to EVE and over WiFi to the backend, and is never sent to GitHub. Needs the backend to be connected.</div>
         </div>
       </div>
+    <div class="grid g2" style="margin-top:16px" lang="id">
+        <div class="card"><h2>Memory EVE <small>backend/data/memory.md di PC ini; dibaca di awal setiap percakapan</small><span class="sp"></span><button class="btn sm" id="btnMemLoad">Muat</button></h2>
+          <textarea id="memText" rows="12" style="width:100%;font-family:inherit" placeholder="- 2026-11-04: Khoirul suka teh hangat tanpa gula"></textarea>
+          <div class="row" style="margin-top:8px"><button class="btn primary" id="btnMemSave">Simpan</button><span class="small muted" id="memInfo">–</span></div>
+          <div class="note small" style="margin-top:8px">Satu catatan per baris yang diawali "- ". EVE menambah catatan sendiri (tool remember) setelah minta izin, dan menghapusnya kalau diminta lupa. Bisa berisi data kesehatan pribadi: file ini tidak ikut ke git.</div>
+        </div>
+        <div class="card"><h2>Giliran bicara <small>berapa lama EVE menunggu sebelum menjawab</small><span class="sp"></span><button class="btn sm" id="btnTurnLoad">Muat</button></h2>
+          <label class="f">Mode<select id="turnMode"><option value="server">Jeda diam (server VAD)</option><option value="semantic">Model menilai kalimat selesai (semantic VAD)</option></select></label>
+          <label class="f" style="margin-top:8px">Jeda diam sebelum menjawab <b id="turnMsVal">1200 ms</b><input type="range" id="turnMs" min="300" max="3000" step="100" value="1200"></label>
+          <label class="f" style="margin-top:8px">Kepekaan suara (threshold, server VAD) <b id="turnThVal">0.6</b><input type="range" id="turnTh" min="0.3" max="0.9" step="0.05" value="0.6"></label>
+          <label class="f" style="margin-top:8px">Eagerness (semantic VAD)<select id="turnEager"><option>low</option><option>medium</option><option>high</option><option>auto</option></select></label>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="btnTurnSave">Simpan</button><span class="small muted" id="turnInfo">Berlaku mulai percakapan berikutnya.</span></div>
+          <div class="note small" style="margin-top:8px">Kalau EVE memotong sebelum Anda selesai bicara: naikkan jeda diam (mis. 1500 ms) atau pakai semantic VAD dengan eagerness low. Threshold lebih tinggi = suara ruangan lebih jarang dianggap bicara.</div>
+        </div>
+      </div>
     </div>
     <div class="page" id="page-faces">
       <div class="note" id="fcNoHelper" hidden>Faces needs this page from <code>START_DASHBOARD.bat</code> (local helper): the Vision board's API answers no other web page.</div>

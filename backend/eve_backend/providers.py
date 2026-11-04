@@ -152,6 +152,30 @@ BACKEND_TOOLS = [
     },
     {
         "type": "function",
+        "name": "remember",
+        "description": "Save a short note in your long-term memory (memory.md), to know it in later "
+                       "conversations: something the person taught you, a preference, a routine, a reminder "
+                       "they want. Ask first for anything personal or about health, and save only after they "
+                       "agree. One fact per note, in a few words.",
+        "parameters": {
+            "type": "object",
+            "properties": {"note": {"type": "string", "maxLength": 300}},
+            "required": ["note"],
+        },
+    },
+    {
+        "type": "function",
+        "name": "forget_memory",
+        "description": "Delete notes from your long-term memory: every note containing these words. Use it when "
+                       "the person asks you to forget something, or when a note is wrong or out of date.",
+        "parameters": {
+            "type": "object",
+            "properties": {"words": {"type": "string", "maxLength": 300}},
+            "required": ["words"],
+        },
+    },
+    {
+        "type": "function",
         "name": "get_user_profile",
         "description": "Read what you remember about the person (name, age, health notes, mood).",
         "parameters": {"type": "object", "properties": {}},
@@ -171,12 +195,13 @@ class OpenAIRealtime:
 
     URL = "wss://api.openai.com/v1/realtime?model={model}"
 
-    def __init__(self, settings: Settings, instructions: str, tools: list[dict]):
+    def __init__(self, settings: Settings, instructions: str, tools: list[dict], turn: dict | None = None):
         if not settings.openai_api_key or not settings.realtime_model:
             raise ValueError("OPENAI_API_KEY and EVE_REALTIME_MODEL must be set in backend/.env")
         self._settings = settings
         self._instructions = instructions
         self._tools = tools
+        self._turn = turn or {"mode": "server", "silence_ms": 1200, "threshold": 0.6}
         self._ws = None
         # A tool result needs a new response.create, but only once the response that made the call is done.
         self._responding = False
@@ -197,12 +222,20 @@ class OpenAIRealtime:
                 "tools": self._tools,
                 "tool_choice": "auto",
                 "audio": {
-                    # Threshold above the 0.5 default: room noise and speaker echo triggered replies.
-                    "input": {"format": pcm, "turn_detection": {"type": "server_vad", "threshold": 0.6}},
+                    "input": {"format": pcm, "turn_detection": self._turn_detection()},
                     "output": {"format": pcm},
                 },
             },
         })
+
+    def _turn_detection(self) -> dict:
+        """From settings.json "turn" (dashboard). server_vad: threshold above the 0.5 default (room noise and
+        speaker echo triggered replies), silence_ms above the 500 default (EVE answered mid-sentence)."""
+        t = self._turn
+        if t.get("mode") == "semantic":
+            return {"type": "semantic_vad", "eagerness": t.get("eagerness", "low")}
+        return {"type": "server_vad", "threshold": t.get("threshold", 0.6),
+                "silence_duration_ms": t.get("silence_ms", 1200), "prefix_padding_ms": 300}
 
     async def _send(self, event: dict) -> None:
         await self._ws.send(json.dumps(event))
@@ -296,9 +329,9 @@ class Echo:
         pass
 
 
-def make_provider(settings: Settings, instructions: str, expressions: list[str]) -> Provider:
+def make_provider(settings: Settings, instructions: str, expressions: list[str], turn: dict | None = None) -> Provider:
     if settings.provider == "openai":
-        return OpenAIRealtime(settings, instructions, robot_tools(expressions) + BACKEND_TOOLS)
+        return OpenAIRealtime(settings, instructions, robot_tools(expressions) + BACKEND_TOOLS, turn)
     if settings.provider == "echo":
         return Echo()
     raise ValueError(f"unknown EVE_PROVIDER: {settings.provider!r}")

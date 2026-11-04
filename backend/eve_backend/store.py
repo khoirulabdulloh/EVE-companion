@@ -1,4 +1,5 @@
-"""Local files for the robot's name and the user profile (backend/data/, git-ignored).
+"""Local files for the robot's name, the user profile, EVE's memory and the turn-taking settings
+(backend/data/, git-ignored).
 
 The profile holds personal health data: it stays on this PC, is never logged (only the names of the
 fields that changed), and can be deleted with clear_user_profile or `#profile clear`.
@@ -59,6 +60,101 @@ class NameStore:
             self._name = cleaned
             _write(self._path, {"name": cleaned})
         return cleaned
+
+
+MAX_MEMORY_CHARS = 6000  # memory.md: about 1500 tokens in every session's instructions
+MAX_NOTE_CHARS = 300
+TURN_DEFAULTS = {"mode": "server", "silence_ms": 1200, "threshold": 0.6, "eagerness": "low"}
+
+
+class MemoryStore:
+    """memory.md: notes EVE keeps between conversations (like a CLAUDE.md for her), one "- " line each.
+    EVE adds and removes lines with the remember / forget_memory tools; the person can edit the whole file
+    on the dashboard (Name & profile page) or in a text editor. Read again at every conversation start."""
+
+    def __init__(self, path: Path = DATA_DIR / "memory.md"):
+        self._path = path
+
+    def text(self) -> str:
+        try:
+            return self._path.read_text(encoding="utf-8")
+        except OSError:
+            return ""
+
+    def set_text(self, text: str) -> None:
+        text = str(text).replace("\r\n", "\n")
+        if len(text) > MAX_MEMORY_CHARS:
+            raise ValueError(f"memory is limited to {MAX_MEMORY_CHARS} characters")
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self._path.with_suffix(".tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, self._path)
+
+    def add(self, note) -> str:
+        note = clean_text(note, MAX_NOTE_CHARS)
+        if not note:
+            raise ValueError("the note is empty")
+        line = f"- {datetime.now().strftime('%Y-%m-%d')}: {note}"
+        text = self.text()
+        if note.lower() in text.lower():
+            return line  # already there
+        new = (text.rstrip("\n") + "\n" if text.strip() else "") + line + "\n"
+        if len(new) > MAX_MEMORY_CHARS:
+            raise ValueError("memory is full: ask the person to tidy it on the dashboard, or forget an old note")
+        self.set_text(new)
+        return line
+
+    def forget(self, words) -> int:
+        """Removes every "- " note line containing `words` (case-insensitive). Returns how many."""
+        words = clean_text(words, MAX_NOTE_CHARS).lower()
+        if not words:
+            raise ValueError("say which note to forget")
+        lines = self.text().splitlines()
+        keep = [l for l in lines if not (l.lstrip().startswith("-") and words in l.lower())]
+        if len(keep) != len(lines):
+            self.set_text("\n".join(keep) + ("\n" if keep else ""))
+        return len(lines) - len(keep)
+
+    def summary(self) -> str:
+        text = self.text().strip()
+        if not text:
+            return ""
+        return ("Your memory (memory.md: notes you saved earlier or the person wrote for you; use them, do not "
+                "read them out unless asked):\n" + text)
+
+
+class TurnSettings:
+    """settings.json "turn": how long EVE waits before she answers (OpenAI Realtime turn detection).
+    mode "server": she answers after silence_ms of silence (threshold = how loud speech must be, 0-1).
+    mode "semantic": the model judges whether the person has finished; eagerness low waits longest."""
+
+    def __init__(self, path: Path = DATA_DIR / "settings.json"):
+        self._path = path
+
+    def get(self) -> dict:
+        saved = _read(self._path).get("turn", {})
+        turn = dict(TURN_DEFAULTS)
+        turn.update({k: v for k, v in saved.items() if k in TURN_DEFAULTS})
+        return turn
+
+    def set(self, fields: dict) -> dict:
+        turn = self.get()
+        if "mode" in fields:
+            if fields["mode"] not in ("server", "semantic"):
+                raise ValueError("mode must be server or semantic")
+            turn["mode"] = fields["mode"]
+        if "silence_ms" in fields:
+            turn["silence_ms"] = max(200, min(3000, int(fields["silence_ms"])))
+        if "threshold" in fields:
+            turn["threshold"] = max(0.1, min(0.95, round(float(fields["threshold"]), 2)))
+        if "eagerness" in fields:
+            if fields["eagerness"] not in ("low", "medium", "high", "auto"):
+                raise ValueError("eagerness must be low, medium, high or auto")
+            turn["eagerness"] = fields["eagerness"]
+        data = _read(self._path)
+        data["turn"] = turn
+        _write(self._path, data)
+        return turn
 
 
 class ProfileStore:

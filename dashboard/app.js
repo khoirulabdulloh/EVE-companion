@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.7.2";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.7.3";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -27,6 +27,7 @@ for (const b of document.querySelectorAll("#nav button")) {
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
     if (b.dataset.page === "wifi" && linked()) send("#net");
     if (b.dataset.page === "profile" && linked()) { send("#name"); send("#profile"); }
+    if (b.dataset.page === "profile") { memLoad(); turnLoad(); }
     if ((b.dataset.page === "faces") !== faces.open) facesOpen(b.dataset.page === "faces");
   };
 }
@@ -537,6 +538,47 @@ function renderProfile(d) {
   for (const [field, id] of PROFILE_FIELDS) $(id).value = shownProfile[field] ?? "";
   $("pfUpdated").textContent = shownProfile.updated_at ? "updated " + new Date(shownProfile.updated_at).toLocaleString() : "nothing saved";
 }
+// EVE's memory (backend/data/memory.md) and turn-taking settings: straight from the dashboard server on this PC
+// (tools/dashboard_server.py /api/memory, /api/turn), not through the robot; the backend reads both at every
+// conversation start.
+async function brain(path, body) {
+  const r = await fetch(path, { method: body ? "POST" : "GET", cache: "no-store",
+    headers: { "X-EVE-Dashboard": "1", "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({ error: "no answer (open the dashboard from START_DASHBOARD.bat)" }));
+  if (!r.ok || d.error) throw new Error(d.error || r.status);
+  return d;
+}
+async function memLoad() {
+  try {
+    const d = await brain("api/memory");
+    $("memText").value = d.text; $("memText").maxLength = d.max;
+    $("memInfo").textContent = `${d.text.length} / ${d.max} karakter`;
+  } catch (e) { $("memInfo").textContent = "Tidak bisa dibaca: " + e.message; }
+}
+$("btnMemLoad").onclick = memLoad;
+$("memText").oninput = () => ($("memInfo").textContent = `${$("memText").value.length} / ${$("memText").maxLength > 0 ? $("memText").maxLength : "?"} karakter (belum disimpan)`);
+$("btnMemSave").onclick = async () => {
+  try { await brain("api/memory", { text: $("memText").value }); await memLoad(); event("EVE memory saved"); }
+  catch (e) { $("memInfo").textContent = "Gagal: " + e.message; }
+};
+function renderTurn(t) {
+  $("turnMode").value = t.mode; $("turnEager").value = t.eagerness;
+  $("turnMs").value = t.silence_ms; $("turnMsVal").textContent = t.silence_ms + " ms";
+  $("turnTh").value = t.threshold; $("turnThVal").textContent = t.threshold;
+}
+async function turnLoad() {
+  try { renderTurn((await brain("api/turn")).turn); } catch (e) { $("turnInfo").textContent = "Tidak bisa dibaca: " + e.message; }
+}
+$("btnTurnLoad").onclick = turnLoad;
+$("turnMs").oninput = () => ($("turnMsVal").textContent = $("turnMs").value + " ms");
+$("turnTh").oninput = () => ($("turnThVal").textContent = $("turnTh").value);
+$("btnTurnSave").onclick = async () => {
+  try {
+    renderTurn((await brain("api/turn", { mode: $("turnMode").value, silence_ms: parseInt($("turnMs").value, 10),
+      threshold: parseFloat($("turnTh").value), eagerness: $("turnEager").value })).turn);
+    $("turnInfo").textContent = "Tersimpan. Berlaku mulai percakapan berikutnya.";
+  } catch (e) { $("turnInfo").textContent = "Gagal: " + e.message; }
+};
 $("btnProfileLoad").onclick = () => linked() ? send("#profile") : alert("Connect EVE Main first.");
 $("btnProfileSave").onclick = async () => {
   if (!linked()) return alert("Connect EVE Main first.");

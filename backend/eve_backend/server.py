@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import time
+from datetime import datetime
 from importlib import resources
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -11,7 +12,7 @@ from websockets.asyncio.server import ServerConnection, serve
 from .config import Settings
 from .discovery import Announcer
 from .providers import BACKEND_TOOLS, SAMPLE_RATE, Provider, make_provider
-from .store import NameStore, ProfileStore
+from .store import MemoryStore, NameStore, ProfileStore, TurnSettings
 
 log = logging.getLogger(__name__)
 
@@ -25,25 +26,59 @@ AUTO_SLEEP_ID = "backend_auto_sleep"
 SLEEP_CALL_WINDOW_S = 30
 
 
-def build_instructions(persona: str, robot_name: str, profile: ProfileStore) -> str:
-    """persona.txt with {robot_name} filled in, plus what is remembered about the user."""
-    text = persona.replace("{robot_name}", robot_name)
-    summary = profile.summary()
-    return text + ("\n\n" + summary if summary else "")
+def part_of_day(hour: int) -> str:
+    if 5 <= hour < 12:
+        return "morning"
+    if 12 <= hour < 17:
+        return "afternoon"
+    return "evening" if 17 <= hour < 21 else "night"
+
+
+def local_time_line(now: datetime | None = None) -> str:
+    now = now or datetime.now()
+    return f"Local time now: {now.strftime('%A %d %B %Y, %H:%M')} ({part_of_day(now.hour)})."
+
+
+def build_instructions(persona: str, robot_name: str, profile: ProfileStore, knowledge: str = "",
+                       memory: MemoryStore | None = None) -> str:
+    """persona.txt with {robot_name} filled in, the health knowledge, the local time, EVE's memory and what is
+    remembered about the user."""
+    parts = [persona.replace("{robot_name}", robot_name)]
+    if knowledge:
+        parts.append(knowledge)
+    parts.append(local_time_line() + " Greet by the time of day (good morning, good afternoon, good evening; "
+                 "at night a quiet hello), never by habit.")
+    for summary in (memory.summary() if memory else "", profile.summary()):
+        if summary:
+            parts.append(summary)
+    return "\n\n".join(parts)
+
+
+def robot_note(text: str) -> str:
+    """Notes from the robot in brackets (wake up, a face came into view) get the local time; Main <= 0.8.7
+    asks for a "good morning" on every wake, so that becomes a greeting for the time of day."""
+    if not text.startswith("("):
+        return text
+    text = text.replace("Say a short, sleepy good morning",
+                        "Say a short, sleepy greeting that fits the time of day")
+    return f"{text} ({local_time_line()})"
 
 
 class Robot:
     """One connected robot: its name, the user profile, and the open conversation (if any)."""
 
-    def __init__(self, ws: ServerConnection, persona: str, names: NameStore, profile: ProfileStore):
+    def __init__(self, ws: ServerConnection, persona: str, names: NameStore, profile: ProfileStore,
+                 knowledge: str = "", memory: MemoryStore | None = None):
         self.ws = ws
         self.persona = persona
         self.names = names
         self.profile = profile
+        self.knowledge = knowledge
+        self.memory = memory or MemoryStore()
         self.conversation: "Conversation | None" = None
 
     def instructions(self) -> str:
-        return build_instructions(self.persona, self.names.get(), self.profile)
+        return build_instructions(self.persona, self.names.get(), self.profile, self.knowledge, self.memory)
 
     async def refresh(self) -> None:
         """Gives an open conversation the new name and profile at once (session.update)."""
@@ -88,6 +123,17 @@ class Robot:
                 return {"ok": True, "name": await self.rename(args.get("name", ""), tell_robot=True)}
             if name == "update_user_profile":
                 return {"ok": True, "saved": await self.update_profile(args)}
+            if name == "remember":
+                line = self.memory.add(args.get("note", ""))
+                log.info("memory: note saved")  # never the text: it may hold health data
+                await self.refresh()
+                return {"ok": True, "saved": line}
+            if name == "forget_memory":
+                removed = self.memory.forget(args.get("words", ""))
+                log.info("memory: %d note(s) removed", removed)
+                if removed:
+                    await self.refresh()
+                return {"ok": True, "removed": removed}
             if name == "get_user_profile":
                 return {"ok": True, "profile": self.profile.get()}
             if name == "clear_user_profile":
@@ -169,9 +215,9 @@ class Conversation:
 
 
 async def handle_robot(ws: ServerConnection, settings: Settings, persona: str, names: NameStore,
-                       profile: ProfileStore) -> None:
+                       profile: ProfileStore, knowledge: str = "") -> None:
     log.info("robot connected from %s", ws.remote_address)
-    robot = Robot(ws, persona, names, profile)
+    robot = Robot(ws, persona, names, profile, knowledge)
     expressions: list[str] = []  # from the robot's hello
     try:
         async for message in ws:
@@ -194,17 +240,19 @@ async def handle_robot(ws: ServerConnection, settings: Settings, persona: str, n
                 await robot.on_profile_message(event)
             elif kind == "start" and conversation is None:
                 try:
-                    provider = make_provider(settings, robot.instructions(), expressions)
+                    turn = TurnSettings().get()  # read each time: the dashboard may have changed it
+                    provider = make_provider(settings, robot.instructions(), expressions, turn)
                     await provider.start()
                 except Exception:
                     log.exception("could not start the provider")
                     await ws.send(json.dumps({"t": "end"}))
                     continue
                 robot.conversation = Conversation(robot, provider, "sleepy" in expressions)
-                log.info("conversation started (%s)", settings.provider)
+                log.info("conversation started (%s, turn %s)", settings.provider, turn)
             elif kind == "text" and conversation is not None:
-                log.info("robot text: %s", event.get("text", ""))
-                await conversation.provider.send_text(event.get("text", ""))
+                text = robot_note(event.get("text", ""))
+                log.info("robot text: %s", text)
+                await conversation.provider.send_text(text)
             elif kind == "result" and event.get("id") == AUTO_SLEEP_ID:
                 log.info("auto sleep result: %s", event.get("result"))
             elif kind == "result" and conversation is not None:
@@ -222,9 +270,11 @@ async def handle_robot(ws: ServerConnection, settings: Settings, persona: str, n
 
 async def run(settings: Settings) -> None:
     persona = resources.files(__package__).joinpath("persona.txt").read_text(encoding="utf-8")
+    knowledge = resources.files(__package__).joinpath("knowledge.md").read_text(encoding="utf-8").strip()
     names, profile = NameStore(), ProfileStore()
     log.info("robot name: %s", names.get())
-    async with serve(lambda ws: handle_robot(ws, settings, persona, names, profile), settings.host, settings.port,
+    async with serve(lambda ws: handle_robot(ws, settings, persona, names, profile, knowledge), settings.host,
+                     settings.port,
                      max_size=None) as server:
         log.info("listening on ws://%s:%d (provider: %s)", settings.host, settings.port, settings.provider)
         announcer = Announcer(settings.port)

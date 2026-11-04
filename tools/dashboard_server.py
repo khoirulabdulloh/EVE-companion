@@ -388,6 +388,35 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         super().end_headers()
 
+    def _local(self):
+        """Personal data (memory.md) and settings only for the dashboard on this PC: other web pages may send
+        requests to localhost, the custom header forces a CORS preflight this server never answers, and the
+        Host check stops DNS rebinding."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        return host in ("localhost", "127.0.0.1") and self.headers.get("X-EVE-Dashboard") == "1"
+
+    def _brain(self, method):
+        """/api/memory {text} = backend/data/memory.md, /api/turn {mode, silence_ms, threshold, eagerness}.
+        The backend reads both again at every conversation start, so no restart is needed."""
+        if not self._local():
+            return self._json({"error": "forbidden"}, 403)
+        if BACKEND_DIR not in sys.path:
+            sys.path.insert(0, BACKEND_DIR)
+        from eve_backend.store import MAX_MEMORY_CHARS, MemoryStore, TurnSettings
+        path = urlparse(self.path).path
+        try:
+            data = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0) or 0)) or b"{}") \
+                if method == "POST" else {}
+            if path == "/api/memory":
+                if method == "POST":
+                    MemoryStore().set_text(data.get("text", ""))
+                return self._json({"text": MemoryStore().text(), "max": MAX_MEMORY_CHARS})
+            if method == "POST":
+                return self._json({"turn": TurnSettings().set(data)})
+            return self._json({"turn": TurnSettings().get()})
+        except (ValueError, TypeError) as e:
+            return self._json({"error": str(e)}, 400)
+
     def _json(self, data, code=200):
         body = json.dumps(data).encode()
         self.send_response(code)
@@ -402,6 +431,8 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json({"hostname": socket.gethostname(), "ip": lan_ip(), "ssid": wifi_ssid()})
         if url.path == "/api/backend":
             return self._json(backend_status())
+        if url.path in ("/api/memory", "/api/turn"):
+            return self._brain("GET")
         if url.path == "/api/diagnose":
             return self._json(diagnose())
         if url.path == "/api/build":
@@ -428,6 +459,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_POST(self):
         if urlparse(self.path).path == "/api/vision":
             return self._vision()
+        if urlparse(self.path).path in ("/api/memory", "/api/turn"):
+            return self._brain("POST")
         if urlparse(self.path).path == "/api/wifikey":
             # Other web pages may send requests to localhost: the custom header forces a CORS preflight, which
             # this server never answers, and the Host check stops DNS rebinding.
