@@ -38,19 +38,28 @@
 #define LINK_BAUD 115200
 
 // Face recognition tuning. Cosine similarity, 0..1. A person's score is the mean of their FACE_TOPK best
-// sample similarities. A name is accepted only if its score >= threshold AND beats the next person by
-// the margin; Main hears it only after FACE_CONFIRM_VOTES identifications in a row agree. Threshold and
-// margin are defaults: the dashboard's accuracy test can change them (kept in NVS).
-#define FACE_MATCH_THRESHOLD 0.55f
-#define FACE_MATCH_MARGIN 0.08f
-#define FACE_TOPK 3
+// sample similarities (1 = best single sample). A name is accepted if its score >= threshold and, with
+// two or more people enrolled, beats the next person by the margin; Main hears it only after
+// FACE_CONFIRM_VOTES identifications in a row agree. Threshold and margin are defaults: the dashboard's
+// accuracy test can change them (kept in NVS).
+#define FACE_MATCH_THRESHOLD 0.50f
+#define FACE_MATCH_MARGIN 0.05f
+#define FACE_TOPK 1
 #define FACE_CONFIRM_VOTES 2
 #define RECOGNIZE_INTERVAL_MS 1000  // re-check identity while a confirmed face stays in view
 
-// Face quality gates (pixels of the rotated frame, luma 0..255). Recognition skips a frame that fails
-// (no vote); enrollment uses the stricter values. Sharpness = mean luma step between neighbour pixels.
-#define ID_MIN_FACE_PX 48
-#define ID_MAX_YAW 0.35f      // nose offset from the eye midpoint / eye distance
+// Face quality gates (pixels of the rotated frame, luma 0..255). Recognition is lenient: it only skips
+// frames that would give a poor guess (tiny, strongly turned, very dark or bright face; no vote, not
+// "unknown"). Enrollment is strict, because good samples are what make recognition easy later.
+// Sharpness = mean luma step between neighbour pixels, checked only when enrolling.
+#define ID_MIN_FACE_PX 40
+#define ID_MAX_YAW 0.45f      // nose offset from the eye midpoint / eye distance
+#define ID_MAX_ROLL_DEG 30
+#define ID_MIN_LUMA 30
+#define ID_MAX_LUMA 240
+#define ID_PITCH_MIN 0.15f
+#define ID_PITCH_MAX 0.85f
+#define ID_MIN_SHARP 1.5f     // only very blurry frames
 #define ENROLL_MIN_FACE_PX 70
 #define ENROLL_MAX_YAW 0.25f
 #define FACE_EDGE_PX 6        // enrollment: face box this far from every frame edge

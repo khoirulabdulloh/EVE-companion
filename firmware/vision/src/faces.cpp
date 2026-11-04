@@ -466,17 +466,17 @@ static Quality check_quality(const camera_fb_t *fb, const dl::detect::result_t &
     q.why = "face at the edge of the picture, move to the middle";
   } else if (d.keypoint.size() < 10) {
     q.why = "no face landmarks";
-  } else if (std::fabs(q.roll) > FACE_MAX_ROLL_DEG) {
+  } else if (std::fabs(q.roll) > (strict ? FACE_MAX_ROLL_DEG : ID_MAX_ROLL_DEG)) {
     q.why = "head tilted sideways, keep it level";
   } else if (std::fabs(q.yaw) > (strict ? ENROLL_MAX_YAW : ID_MAX_YAW)) {
     q.why = "head turned too far, face the camera";
-  } else if (q.pitch < FACE_PITCH_MIN || q.pitch > FACE_PITCH_MAX) {
+  } else if (q.pitch < (strict ? FACE_PITCH_MIN : ID_PITCH_MIN) || q.pitch > (strict ? FACE_PITCH_MAX : ID_PITCH_MAX)) {
     q.why = "head tipped up or down, face the camera";
-  } else if (q.luma < FACE_MIN_LUMA) {
+  } else if (q.luma < (strict ? FACE_MIN_LUMA : ID_MIN_LUMA)) {
     q.why = "too dark, add light";
-  } else if (q.luma > FACE_MAX_LUMA) {
+  } else if (q.luma > (strict ? FACE_MAX_LUMA : ID_MAX_LUMA)) {
     q.why = "too bright, avoid strong light on the face";
-  } else if (q.sharp < FACE_MIN_SHARP) {
+  } else if (q.sharp < (strict ? FACE_MIN_SHARP : ID_MIN_SHARP)) {
     q.why = "blurry, hold still";
   }
   return q;
@@ -782,7 +782,8 @@ FaceResult faces_process(const camera_fb_t *fb, bool identify) {
   best_two(scores, "", &name, &s1, &s2);
   r.identified = true;
   r.similarity = s1;
-  r.name = (!name.empty() && s1 >= s_thr && s1 - s2 >= s_margin) ? name : "unknown";
+  const bool clear_winner = scores.size() < 2 || s1 - s2 >= s_margin;  // margin only with 2+ people
+  r.name = (!name.empty() && s1 >= s_thr && clear_winner) ? name : "unknown";
   if (s_test.active) test_record_locked(scores, r.name);
   xSemaphoreGive(s_lock);
   return r;
