@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.6.2";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.6.3";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -349,6 +349,7 @@ document.querySelectorAll("[data-vision]").forEach((b) => (b.onclick = () => sen
 // "#vision ip [addr|clear]" (Main 0.8.1+): Main forwards it to Vision over the link in use.
 $("btnMainIp").onclick = () => send(("#vision ip " + $("visMainIp").value.trim()).trim());
 $("btnMainIpClear").onclick = () => send("#vision ip clear");
+$("btnRotate").onclick = () => send(JSON.stringify({ cmd: "rotate", deg: Number($("visRotate").value) }));
 const nameOk = (n) => /^[A-Za-z0-9 _-]{1,31}$/.test(n) && n !== "unknown";
 $("btnEnroll").onclick = () => {
   const n = $("visName").value.trim();
@@ -436,6 +437,8 @@ function onVision(d) {
     $("visionInfo").innerHTML = d.ip
       ? `Vision is on <b>${esc(d.ssid)}</b>. Dashboard: <a href="http://${esc(d.ip)}/" target="_blank" rel="noopener">http://${esc(d.ip)}/</a> (login from secrets.h)`
       : `Vision is not on a WiFi network. Saved: ${d.ssids.length ? esc(d.ssids.join(", ")) : "none"}.`;
+  } else if (d.t === "ack" && d.cmd === "rotate") {
+    event(`Vision picture rotation: ${d.ok ? "saved" : "refused (Vision firmware 0.4.6 or newer?)"}`);
   } else if (d.t === "ack" && d.cmd === "main_ip") {
     event(`Vision Main address: ${d.ok ? "saved, used from the next connect" : "refused (not an IPv4 address?)"}`);
   } else if (d.t === "ack" && d.cmd?.startsWith("wifi_")) {
@@ -617,6 +620,10 @@ async function visionApi(action) {
 }
 
 function renderCam(s) {
+  // Vision 0.4.6+ turns the picture itself; 90/270 give a portrait (240x320) frame.
+  const portrait = s.rotate === 90 || s.rotate === 270;
+  document.querySelector(".cam").style.cssText = portrait ? "aspect-ratio:3/4;max-width:360px;margin:0 auto" : "";
+  if (s.rotate !== undefined) $("visRotate").value = String(s.rotate);
   const known = s.present && s.id && s.id !== "unknown";
   $("camFace").hidden = !s.present;
   $("camFace").className = "face" + (known ? " known" : "");

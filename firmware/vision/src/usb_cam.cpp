@@ -2,6 +2,7 @@
 
 #include <sys/time.h>
 
+#include "camera.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "stream.h"
@@ -33,8 +34,9 @@ static uvc_fb_t *on_fb_get(void *) {
   while (!len) len = stream_wait_frame(&s_buf, &s_cap, &s_seq, 1000);
   s_fb.buf = s_buf;
   s_fb.len = len;
-  s_fb.width = 320;
-  s_fb.height = 240;
+  const bool portrait = camera_rotation() == 90 || camera_rotation() == 270;  // UVC still announces 320x240
+  s_fb.width = portrait ? 240 : 320;
+  s_fb.height = portrait ? 320 : 240;
   s_fb.format = UVC_FORMAT_JPEG;
   gettimeofday(&s_fb.timestamp, nullptr);
   return &s_fb;

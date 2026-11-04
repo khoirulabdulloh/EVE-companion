@@ -7,6 +7,7 @@
 #include <unistd.h>
 
 #include "cJSON.h"
+#include "camera.h"
 #include "config.h"
 #include "driver/uart.h"
 #include "esp_log.h"
@@ -136,6 +137,7 @@ static void handle_line(Chan from, const char *line) {
     cJSON_AddNumberToObject(out, "conf", v.similarity);
     cJSON_AddNumberToObject(out, "fps", v.fps);
     cJSON_AddBoolToObject(out, "stream", stream_enabled());
+    cJSON_AddNumberToObject(out, "rotate", camera_rotation());
     cJSON_AddNumberToObject(out, "link_sessions", s_tcp_sessions);
     cJSON_AddStringToObject(out, "link_last", s_tcp_fd >= 0 ? "connected" : s_tcp_last);
     cJSON_AddBoolToObject(out, "main_ip_manual", nvs_ip("manual") != 0);
@@ -155,6 +157,9 @@ static void handle_line(Chan from, const char *line) {
   } else if (strcmp(c, "wifi_remove") == 0) {
     const cJSON *ssid = cJSON_GetObjectItem(msg, "ssid");
     send_ack(from, c, cJSON_IsString(ssid) && wifi_remove(ssid->valuestring));
+  } else if (strcmp(c, "rotate") == 0) {  // {"cmd":"rotate","deg":90}: picture turn clockwise, kept in NVS
+    const cJSON *deg = cJSON_GetObjectItem(msg, "deg");
+    send_ack(from, c, cJSON_IsNumber(deg) && camera_set_rotation(deg->valueint));
   } else if (strcmp(c, "link_target") == 0) {  // from Main every 30 s over UART; no answer
     const cJSON *ip = cJSON_GetObjectItem(msg, "ip");
     const cJSON *port = cJSON_GetObjectItem(msg, "port");

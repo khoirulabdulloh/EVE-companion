@@ -9,6 +9,7 @@
 #include "config.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "camera.h"
 #include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
@@ -100,6 +101,7 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_AddBoolToObject(j, "stream", stream_enabled());
   cJSON_AddStringToObject(j, "token", s_token);
   cJSON_AddNumberToObject(j, "stream_port", STREAM_PORT);
+  cJSON_AddNumberToObject(j, "rotate", camera_rotation());
   cJSON_AddStringToObject(j, "enroll", faces_enroll_message().c_str());
   cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
   cJSON_AddNumberToObject(j, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));  // WiFi/TCP buffers

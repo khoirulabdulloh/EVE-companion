@@ -85,6 +85,7 @@ Main to Vision:
 | `{"cmd":"list"}` / `{"cmd":"ping"}` | List names / liveness check. |
 | `{"cmd":"wifi_add","ssid":"home","pass":"..."}` | Save a WiFi network (up to 5, newest first; WPA2/WPA3-Personal or open). Main sends these when a network is added from the dashboard. Joins it at once when the board is running its own access point. Answer: `ack`. |
 | `{"cmd":"wifi_remove","ssid":"home"}` | Forget a saved network. |
+| `{"cmd":"rotate","deg":90}` | Turn the picture clockwise in software (0, 90, 180 or 270), before face detection, so detection, the preview and the face position all use the upright picture. Kept in NVS; default `CAM_ROTATE_DEFAULT` (90). 90 and 270 give 240x320 frames. Answer: `ack`; `status` shows `rotate`. |
 | `{"cmd":"link_target","ip":"192.168.1.50","port":7070}` | Main (0.8.3+) sends this over UART when the UART link comes up, when its IP changes and every 30 s: where its TCP link server is. Vision connects straight to it and skips mDNS while it keeps arriving (60 s). No answer. |
 | `{"cmd":"main_ip","ip":"192.168.1.50"}` | Main's address for the TCP link, for networks without mDNS; `""` = find Main by mDNS again. Answer: `ack`. |
 | `{"cmd":"wifi_list"}` | Answer `{"t":"wifi","ssids":[...],"ssid":"home","ip":"192.168.1.23"}`: saved networks, the one in use and the dashboard address. |

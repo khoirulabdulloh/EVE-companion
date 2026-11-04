@@ -1,5 +1,6 @@
 #include "vision.h"
 
+#include "camera.h"
 #include "config.h"
 #include "esp_camera.h"
 #include "esp_log.h"
@@ -36,8 +37,9 @@ static void vision_task(void *) {
     // Recognition is slow (~250 ms), so run it on a new face and then once
     // per RECOGNIZE_INTERVAL_MS; detection runs every frame for tracking.
     bool identify = !tracking || now - last_identify >= RECOGNIZE_INTERVAL_MS;
-    FaceResult r = faces_process(fb, identify);
-    if (stream_wanted()) stream_publish(fb);
+    const camera_fb_t *frame = camera_rotate(fb);  // upright for detection and the preview
+    FaceResult r = faces_process(frame, identify);
+    if (stream_wanted()) stream_publish(frame);
     esp_camera_fb_return(fb);
 
     if (r.enroll_done) link_send_enroll_result(r.enroll_name.c_str(), r.enroll_ok);

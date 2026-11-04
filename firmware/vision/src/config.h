@@ -20,6 +20,10 @@
 // The camera is mounted upside down on the user's board (image was upside down, 2026-10-26).
 // Face detection expects upright faces.
 #define CAM_ROTATE_180 1
+// Extra turn clockwise in software (0, 90, 180 or 270), on top of the sensor flip above, before face
+// detection. Changeable with {"cmd":"rotate","deg":90} (kept in NVS); this is the default.
+// User request 2026-11-04: picture 90 degrees clockwise.
+#define CAM_ROTATE_DEFAULT 90
 
 // Link to the Main board (UART1). Cross-wired: Vision TX -> Main RX (GPIO 40),
 // Vision RX <- Main TX (GPIO 41).

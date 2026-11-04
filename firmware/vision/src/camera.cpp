@@ -2,9 +2,14 @@
 
 #include "config.h"
 #include "esp_camera.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
+#include "nvs.h"
 
 static const char *TAG = "camera";
+static int s_rotation = -1;  // -1 = not loaded from NVS yet
+static uint16_t *s_rot_buf = nullptr;
+static camera_fb_t s_rot_fb;
 
 bool camera_init() {
   camera_config_t c = {};
@@ -50,4 +55,58 @@ bool camera_init() {
     s->set_hmirror(s, 1);
   }
   return true;
+}
+
+int camera_rotation() {
+  if (s_rotation < 0) {
+    s_rotation = CAM_ROTATE_DEFAULT;
+    nvs_handle_t h;
+    if (nvs_open("cam", NVS_READONLY, &h) == ESP_OK) {
+      uint16_t deg;
+      if (nvs_get_u16(h, "rot", &deg) == ESP_OK) s_rotation = deg;
+      nvs_close(h);
+    }
+  }
+  return s_rotation;
+}
+
+bool camera_set_rotation(int deg) {
+  if (deg != 0 && deg != 90 && deg != 180 && deg != 270) return false;
+  s_rotation = deg;
+  nvs_handle_t h;
+  if (nvs_open("cam", NVS_READWRITE, &h) == ESP_OK) {
+    nvs_set_u16(h, "rot", (uint16_t)deg);
+    nvs_commit(h);
+    nvs_close(h);
+  }
+  ESP_LOGI(TAG, "rotation %d degrees clockwise", deg);
+  return true;
+}
+
+const camera_fb_t *camera_rotate(const camera_fb_t *fb) {
+  const int deg = camera_rotation();
+  const int w = fb->width, h = fb->height;
+  if (deg == 0 || fb->format != PIXFORMAT_RGB565) return fb;
+  if (!s_rot_buf) s_rot_buf = (uint16_t *)heap_caps_malloc((size_t)w * h * 2, MALLOC_CAP_SPIRAM);
+  if (!s_rot_buf) return fb;
+  const uint16_t *src = (const uint16_t *)fb->buf;
+  uint16_t *dst = s_rot_buf;
+  // Pixels are copied as 16-bit words, so the byte order of RGB565 does not matter.
+  for (int y = 0; y < h; y++) {
+    const uint16_t *row = src + y * w;
+    if (deg == 90) {
+      for (int x = 0; x < w; x++) dst[x * h + (h - 1 - y)] = row[x];
+    } else if (deg == 270) {
+      for (int x = 0; x < w; x++) dst[(w - 1 - x) * h + y] = row[x];
+    } else {
+      for (int x = 0; x < w; x++) dst[(h - 1 - y) * w + (w - 1 - x)] = row[x];
+    }
+  }
+  s_rot_fb = *fb;
+  s_rot_fb.buf = (uint8_t *)s_rot_buf;
+  if (deg != 180) {
+    s_rot_fb.width = h;
+    s_rot_fb.height = w;
+  }
+  return &s_rot_fb;
 }
