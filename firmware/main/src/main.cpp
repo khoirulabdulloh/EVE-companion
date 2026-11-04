@@ -1,5 +1,7 @@
 // Phase 1: eyes demo. Code-drawn eyes blink and glance around; on the 16 MB builds (C5, S3), expression
-// images from the `expr` flash partition (LCD build) or code-drawn animations (OLED build, oled_faces.cpp) are shown one after another.
+// images from the `expr` flash partition (LCD build) are shown one after another. The OLED build
+// (oled_faces.cpp) shows a curious face while EVE listens, a talking face while she speaks, and the
+// demo of every face only on serial key x.
 // Bench tests over the serial monitor: d = display colors, b = display colors over software SPI, p = display pin blink, k = SPI activity, x = slow hand-driven display test, y = display speed ladder, q = CLK or DIN check, z = display SPI speed sweep, t = tone, l = mic level, r = record 3 s and play back,
 // s = I2C sensor readings on/off (printed every second), f = frame time and free heap on/off (every 5 s),
 // v = link status lines on/off, h = list commands, c = start/end a conversation (also touch pad 1),
@@ -35,12 +37,16 @@ Expressions expressions;
 int demoExpression = 0;
 uint32_t nextExpressionMs = 0;
 int requestedExpression = -1;      // set by the set_expression tool, drawn by loop()
+uint32_t requestedHoldMs = 0;      // how long to hold it (set_expression "seconds", default 6 s)
 uint32_t expressionHoldUntil = 0;  // the code-drawn eyes stay hidden until then
 constexpr uint32_t kExpressionHoldMs = 6000;
+constexpr uint32_t kMaxExpressionHoldMs = 600000;  // 10 min, e.g. sleepy when told to sleep
 #if defined(EVE_DISPLAY_OLED)
-int activeExpression = 0;  // the one being animated while expressionHoldUntil is set
+int heldExpression = 0;     // the set_expression one, shown while expressionHoldUntil is set
+int activeExpression = -1;  // the one being animated; -1 = the code-drawn idle eyes
 int expressionFrame = 0;
 uint32_t nextExpressionFrameMs = 0;
+bool expressionDemo = false;  // idle: show every expression in turn (serial key x)
 constexpr uint32_t kDemoHoldMs = 3200;  // two loops of the animation
 #endif
 #endif
@@ -1107,6 +1113,7 @@ void printHelp() {
   Console.println("  m head servo test: center, left, right, up, down, center");
 #if defined(EVE_DISPLAY_OLED)
   Console.println("  d display test (OLED: all on, all off, border and text, checkerboard), i OLED Hello World, o OLED bus scan");
+  Console.printf("  x  idle expression demo: every face in turn (%s)\n", onOff(expressionDemo));
 #else
   Console.println("  d display test, b software SPI display test, p display pin blink, k SPI activity");
   Console.println("  x slow hand-driven display test (no library), y display speed ladder, q CLK or DIN check, z display SPI speed sweep");
@@ -1132,6 +1139,10 @@ void runCommand(char key) {
 #if defined(EVE_DISPLAY_OLED)
     case 'o': oledScan(); break;
     case 'i': oledHelloWorld(); break;
+    case 'x':
+      expressionDemo = !expressionDemo;
+      Console.printf("expression demo: %s\n", expressionDemo ? "on" : "off");
+      return;
 #endif
     case 'c': backend::toggleConversation(); return;
     case 'd': displayTest(); break;
@@ -1243,6 +1254,8 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     if (index < 0) {
       result["error"] = "unknown expression";
     } else {
+      const float seconds = args["seconds"] | kExpressionHoldMs / 1000.0f;
+      requestedHoldMs = constrain(lroundf(seconds * 1000), 1000L, static_cast<long>(kMaxExpressionHoldMs));
       requestedExpression = index;
       result["ok"] = true;
     }
@@ -1357,34 +1370,43 @@ void loop() {
     nextSensorMs = now + 1000;
   }
 #if defined(EVE_DISPLAY_OLED)
-  // Code-drawn expressions (oled_faces.cpp): each is an animation loop, played without blocking.
+  // Code-drawn expressions (oled_faces.cpp), each an animation loop played without blocking. Which one:
+  // a set_expression hold first ("neutral" ends a hold), then the conversation (talking while EVE's
+  // reply plays, curious while she listens), else the code-drawn idle eyes, or the demo (key x).
   if (requestedExpression >= 0) {
-    activeExpression = requestedExpression;
+    const bool neutral = requestedExpression == expressions.find("neutral");
+    heldExpression = requestedExpression;
+    expressionHoldUntil = neutral ? 0 : now + requestedHoldMs;
     requestedExpression = -1;
-    expressionFrame = 0;
-    nextExpressionFrameMs = 0;
-    expressionHoldUntil = now + kExpressionHoldMs;
-    nextExpressionMs = expressionHoldUntil + 4000;
-  } else if (expressionHoldUntil == 0 && expressions.count() > 0 && now >= nextExpressionMs &&
-             !backend::inConversation()) {
-    activeExpression = demoExpression;  // idle demo: show each expression in turn
-    demoExpression = (demoExpression + 1) % expressions.count();
-    expressionFrame = 0;
-    nextExpressionFrameMs = 0;
-    expressionHoldUntil = now + kDemoHoldMs;
-    nextExpressionMs = expressionHoldUntil + 6000;
   }
-  if (expressionHoldUntil != 0) {
-    if (now < expressionHoldUntil) {
-      if (now >= nextExpressionFrameMs) {
-        expressions.drawFrame(eyes.screen(), activeExpression, expressionFrame);
-        expressionFrame = (expressionFrame + 1) % expressions.frameCount(activeExpression);
-        nextExpressionFrameMs = now + Expressions::kFrameMs;
-      }
-      return;
+  if (expressionHoldUntil != 0 && now >= expressionHoldUntil) expressionHoldUntil = 0;
+  static bool wasConversing = false;
+  if (backend::inConversation() && !wasConversing) expressionHoldUntil = 0;  // a new conversation wakes her
+  wasConversing = backend::inConversation();
+  int face = -1;
+  if (!eyes.found()) {
+    // no OLED: nothing to draw
+  } else if (expressionHoldUntil != 0) {
+    face = heldExpression;
+  } else if (backend::inConversation()) {
+    face = backend::isSpeaking() ? expressions.talking() : expressions.curious();
+  } else if (expressionDemo) {
+    face = (now / kDemoHoldMs) % expressions.count();
+  }
+  if (face != activeExpression) {
+    activeExpression = face;
+    expressionFrame = 0;
+    nextExpressionFrameMs = 0;
+    if (face < 0) eyes.invalidate();  // back to the code-drawn idle eyes
+  }
+  if (face >= 0) {
+    if (now >= nextExpressionFrameMs) {
+      if (face == expressions.talking()) expressions.setMouth(backend::speechLevel());
+      expressions.drawFrame(eyes.screen(), face, expressionFrame);
+      expressionFrame = (expressionFrame + 1) % expressions.frameCount(face);
+      nextExpressionFrameMs = now + Expressions::kFrameMs;
     }
-    expressionHoldUntil = 0;
-    eyes.invalidate();  // back to the code-drawn idle eyes
+    return;
   }
 #elif defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   if (requestedExpression >= 0) {
@@ -1394,7 +1416,7 @@ void loop() {
       if (f > 0) delay(150);
       expressions.drawFrame(eyes.screen(), index, f);
     }
-    expressionHoldUntil = millis() + kExpressionHoldMs;
+    expressionHoldUntil = millis() + requestedHoldMs;
     nextExpressionMs = expressionHoldUntil + 4000;
   }
   if (now < expressionHoldUntil) return;

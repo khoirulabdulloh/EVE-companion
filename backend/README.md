@@ -64,7 +64,7 @@ The model can call these on the Main board (declared in `eve_backend/providers.p
 
 | Tool | Arguments | Robot does |
 |---|---|---|
-| `set_expression` | `name` (one of the robot's expressions) | Shows that expression for about 6 s, then the code-drawn eyes return |
+| `set_expression` | `name` (one of the robot's expressions), `seconds` (optional, 1 to 600, default 6) | Shows that expression for that long, then the automatic faces return (OLED: curious while listening, talking while EVE speaks, code-drawn eyes when idle). `neutral` ends a hold at once |
 | `move_head` | `yaw_deg` (-45 left … 45 right), `pitch_deg` (-25 down … 25 up), both optional | Enables the servo outputs and moves; the firmware clamps to those limits. Direction signs are not yet checked on the real head |
 | `read_sensors` | none | Returns distance (mm, -1 = out of range), accelerometer and gyro, supply volts and current, touch pads, head angles |
 | `set_lights` | `on` (bool), `color` (`#RRGGBB`), `brightness` (0-100 %), all optional | Lights both LED rings in one color, dims them or turns them off; a value left out keeps its setting (first default warm white, 50 %). 100 % is capped at half of full LED scale to keep the 5 V rail load near 0.7 A |

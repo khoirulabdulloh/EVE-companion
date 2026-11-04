@@ -1,7 +1,8 @@
 // OLED build: the expressions are drawn by code for the 128x64 monochrome screen (the 320x240 color
 // images of the LCD build turn to mush when shrunk). Each expression is a short loop of kFrames frames
-// that loop() plays every kFrameMs while the expression is held. The names match the folders in
-// assets/expressions, so the backend's set_expression list stays the same.
+// that loop() plays every kFrameMs while the expression is held. The first eight names match the folders
+// in assets/expressions. "curious" (shown while EVE listens) is also offered to set_expression;
+// "talking" (shown while her reply plays, mouth driven by setMouth) is internal, not in that list.
 #if defined(EVE_DISPLAY_OLED)
 
 #include <math.h>
@@ -22,8 +23,13 @@ constexpr uint16_t W = OLED_WHITE;
 constexpr uint16_t B = OLED_BLACK;
 constexpr float kTau = 6.2831853f;
 
-const char* const kNames[] = {"confused", "cool", "crying", "happy", "neutral", "sad", "sleepy", "tasty"};
+const char* const kNames[] = {"confused", "cool",  "crying",  "happy",  "neutral",
+                              "sad",      "sleepy", "tasty", "curious", "talking"};
 constexpr int kCount = sizeof(kNames) / sizeof(kNames[0]);
+constexpr int kCurious = 8;
+constexpr int kTalking = 9;     // last: left out of count(), so set_expression cannot pick it
+constexpr int kPublic = kTalking;
+float mouthLevel = 0;  // 0..1, set by setMouth()
 
 int wave(float phase, float amplitude) { return lroundf(sinf(phase * kTau) * amplitude); }
 
@@ -200,14 +206,66 @@ void drawTasty(Screen& g, float p, int f) {
   }
 }
 
+void drawCurious(Screen& g, float p, int f) {
+  // Listening: wide eyes, the right one a little bigger and higher like a raised brow, glancing slowly,
+  // and three dots under them that light up in turn.
+  const int ox = wave(p, 5);
+  const int oy = -abs(wave(p, 2));
+  const bool blink = f == 9;
+  eye(g, kCx[0] + ox, 28 + oy + 2, 34, blink ? 4 : 38, kEyeR);
+  eye(g, kCx[1] + ox, 28 + oy - 2, 40, blink ? 4 : 44, kEyeR + 2);
+  if (!blink) {
+    shine(g, kCx[0] + ox + 7, 28 + oy - 7, 4);
+    shine(g, kCx[1] + ox + 8, 28 + oy - 11, 5);
+  }
+  for (int k = 0; k < 3; k++) {
+    const int x = 56 + k * 8;
+    if (k == (f / 4) % 4) {
+      g.fillCircle(x, 59, 2, W);
+    } else {
+      g.drawPixel(x, 59, W);
+    }
+  }
+}
+
+void drawTalking(Screen& g, float p, int f) {
+  // Speaking: calm, confident eyes (flat lids a little lowered, a slow glance) and a mouth that opens
+  // with the loudness of the reply audio.
+  const int ox = wave(p, 4);
+  const bool blink = f == 13;
+  for (int i = 0; i < 2; i++) {
+    const int cx = kCx[i] + ox;
+    eye(g, cx, 22, 34, blink ? 4 : 30, kEyeR);
+    if (!blink) {
+      g.fillRect(cx - 18, 6, 36, 6, B);  // lowered lids: a level, sure look
+      shine(g, cx + 7, 18, 3);
+    }
+  }
+  const int open = lroundf(mouthLevel * 12);
+  if (open < 2) {
+    // Closed between words: a small smile.
+    g.fillCircle(64, 45, 10, W);
+    g.fillCircle(64, 41, 11, B);
+  } else {
+    const int h = 3 + open;
+    g.fillRoundRect(52, 54 - h / 2, 24, h, min(6, h / 2), W);
+  }
+}
+
 }  // namespace
 
-int Expressions::begin() { return kCount; }
+int Expressions::begin() { return kPublic; }
 
-int Expressions::count() const { return kCount; }
+int Expressions::count() const { return kPublic; }
+
+int Expressions::curious() const { return kCurious; }
+
+int Expressions::talking() const { return kTalking; }
+
+void Expressions::setMouth(float level) { mouthLevel = constrain(level, 0.0f, 1.0f); }
 
 int Expressions::find(const char* name) const {
-  for (int i = 0; i < kCount; i++) {
+  for (int i = 0; i < kPublic; i++) {
     if (strcmp(kNames[i], name) == 0) return i;
   }
   return -1;
@@ -234,6 +292,8 @@ bool Expressions::drawFrame(Screen& g, int expression, int frame) {
     case 5: drawSad(g, p, frame); break;
     case 6: drawSleepy(g, p, frame); break;
     case 7: drawTasty(g, p, frame); break;
+    case kCurious: drawCurious(g, p, frame); break;
+    case kTalking: drawTalking(g, p, frame); break;
   }
   g.display();
   return true;

@@ -20,6 +20,8 @@ constexpr size_t kMicBufferBytes = 9600;     // 200 ms
 // Half duplex: no mic while EVE talks, nor shortly after. 300 ms let the speaker's tail through and
 // EVE answered herself (C5 bench 2026-10-25).
 constexpr uint32_t kMicMuteAfterPlayMs = 800;
+// Reply audio arrives in bursts; EVE counts as speaking until this long after the last block played.
+constexpr uint32_t kSpeakingHoldMs = 400;
 // A conversation where EVE has said nothing for this long ends by itself, so a forgotten one does not keep
 // streaming the mic to the provider.
 constexpr uint32_t kIdleEndMs = 60000;
@@ -31,6 +33,7 @@ volatile bool connected = false;
 volatile bool conversing = false;
 volatile bool flushPlayback = false;
 volatile uint32_t lastPlayMs = 0;
+volatile float playLevel = 0;  // loudness of the last reply block played, 0..1
 uint32_t conversationStartMs = 0;
 backend::ToolHandler toolHandler = nullptr;
 backend::HelloHandler helloHandler = nullptr;
@@ -66,7 +69,11 @@ void playTask(void*) {
       continue;
     }
     if (bytes == 0) continue;
-    audio::write(block, bytes / sizeof(int16_t));
+    const size_t samples = bytes / sizeof(int16_t);
+    int peak = 0;
+    for (size_t i = 0; i < samples; i++) peak = max(peak, abs(static_cast<int>(block[i])));
+    playLevel = min(1.0f, peak / 12000.0f);  // speech peaks sit well below full scale
+    audio::write(block, samples);
     lastPlayMs = millis();
   }
 }
@@ -228,6 +235,10 @@ void toggleConversation() {
 }
 
 bool inConversation() { return conversing; }
+
+bool isSpeaking() { return conversing && millis() - lastPlayMs < kSpeakingHoldMs; }
+
+float speechLevel() { return millis() - lastPlayMs < 100 ? playLevel : 0.0f; }
 
 bool isConnected() { return connected; }
 

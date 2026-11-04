@@ -13,7 +13,10 @@ class Expressions {
   static constexpr uint32_t kFrameMs = 100;  // one loop = 1.6 s
 
   int begin();  // returns the number of expressions
-  int count() const;
+  int count() const;  // the ones set_expression may pick; talking() is not among them
+  int curious() const;  // shown while EVE listens
+  int talking() const;  // shown while EVE speaks
+  void setMouth(float level);  // 0..1: how far the talking face's mouth opens on its next frame
   int find(const char* name) const;  // -1 if unknown
   const char* name(int expression) const;
   int frameCount(int expression) const;

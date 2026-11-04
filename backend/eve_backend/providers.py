@@ -75,11 +75,16 @@ def robot_tools(expressions: list[str]) -> list[dict]:
         tools.append({
             "type": "function",
             "name": "set_expression",
-            "description": "Show a facial expression on your face screen for a few seconds, "
-                           "to match your mood in the conversation.",
+            "description": "Show a facial expression on your face screen, to match your mood or because the "
+                           "person asked for one. It replaces your automatic faces (curious while you listen, "
+                           "talking while you speak) until it ends; 'neutral' ends it at once and brings them back. "
+                           "seconds: how long to hold it, default 6, up to 600.",
             "parameters": {
                 "type": "object",
-                "properties": {"name": {"type": "string", "enum": expressions}},
+                "properties": {
+                    "name": {"type": "string", "enum": expressions},
+                    "seconds": {"type": "number", "minimum": 1, "maximum": 600},
+                },
                 "required": ["name"],
             },
         })
