@@ -64,6 +64,7 @@ The model can call these on the Main board (declared in `eve_backend/providers.p
 
 | Tool | Arguments | Robot does |
 |---|---|---|
+| `sleep` | none (offered when the robot has a `sleepy` expression) | Shows the sleeping face, ends the conversation once the good-night reply has played, and ignores faces until touch pad 1 wakes EVE (she then says a short good morning) |
 | `set_expression` | `name` (one of the robot's expressions), `seconds` (optional, 1 to 600, default 6) | Shows that expression for that long, then the automatic faces return (OLED: curious while listening, talking while EVE speaks, code-drawn eyes when idle). `neutral` ends a hold at once |
 | `move_head` | `yaw_deg` (-45 left … 45 right), `pitch_deg` (-25 down … 25 up), both optional | Enables the servo outputs and moves; the firmware clamps to those limits. Direction signs are not yet checked on the real head |
 | `read_sensors` | none | Returns distance (mm, -1 = out of range), accelerometer and gyro, supply volts and current, touch pads, head angles |

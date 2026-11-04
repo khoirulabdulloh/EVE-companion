@@ -50,6 +50,11 @@ bool expressionDemo = false;  // idle: show every expression in turn (serial key
 constexpr uint32_t kDemoHoldMs = 3200;  // two loops of the animation
 #endif
 #endif
+// Asleep (the model's sleep tool): sleeping face, no listening, no greeting; only touch pad 1 wakes her.
+bool asleep = false;
+uint32_t asleepSinceMs = 0;
+bool spokeSinceAsleep = false;  // the good-night reply has started playing
+constexpr uint32_t kSleepReplyWaitMs = 8000;  // stop listening by then even if no reply came
 // Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
 constexpr float kYawLimitDeg = 45;
 constexpr float kPitchLimitDeg = 25;
@@ -1248,6 +1253,12 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["on"] = on;
     result["color"] = current;
     result["brightness"] = brightness;
+  } else if (strcmp(name, "sleep") == 0) {
+    asleep = true;
+    asleepSinceMs = millis();
+    spokeSinceAsleep = false;
+    result["ok"] = true;
+    result["note"] = "you fall asleep once your reply ends; only a touch on your touch pad wakes you";
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   } else if (strcmp(name, "set_expression") == 0) {
     const int index = expressions.find(args["name"] | "");
@@ -1282,7 +1293,7 @@ void onFace(const vision::Face& face) {
       }
     }
   }
-  if (greetFaces && face.id != "unknown" && backend::isConnected() && !backend::inConversation() &&
+  if (greetFaces && !asleep && face.id != "unknown" && backend::isConnected() && !backend::inConversation() &&
       (face.id != greetedId || millis() - greetedMs > kGreetAgainMs)) {
     greetedId = face.id;
     greetedMs = millis();
@@ -1356,9 +1367,26 @@ void loop() {
   vision::loop();
   if (vision::faceIsNew()) onFace(vision::face());
   const bool touch1 = digitalRead(PIN_TOUCH_1) == HIGH;
-  if (touch1 && !touch1Was) backend::toggleConversation();
+  if (touch1 && !touch1Was) {
+    if (asleep) {
+      asleep = false;
+      Console.println("woken up by touch");
+      backend::sendText("(The person just woke you up by touching you. Say a short, sleepy good morning.)");
+    } else {
+      backend::toggleConversation();
+    }
+  }
   touch1Was = touch1;
   const uint32_t now = millis();
+  if (asleep && backend::inConversation()) {
+    // Let the good-night reply finish, then stop listening.
+    if (backend::isSpeaking()) {
+      spokeSinceAsleep = true;
+    } else if (spokeSinceAsleep || now - asleepSinceMs > kSleepReplyWaitMs) {
+      backend::toggleConversation();
+      Console.println("asleep: touch pad 1 wakes EVE");
+    }
+  }
   if (PIN_TOUCH_2 >= 0 && digitalRead(PIN_TOUCH_2) == HIGH) {
     if (touch2SinceMs == 0) touch2SinceMs = now;
     if (now - touch2SinceMs > kSetupHoldMs && !netcfg::inSetup()) netcfg::startSetup();
@@ -1371,7 +1399,7 @@ void loop() {
   }
 #if defined(EVE_DISPLAY_OLED)
   // Code-drawn expressions (oled_faces.cpp), each an animation loop played without blocking. Which one:
-  // a set_expression hold first ("neutral" ends a hold), then the conversation (talking while EVE's
+  // asleep first, then a set_expression hold ("neutral" ends a hold), then the conversation (talking while EVE's
   // reply plays, curious while she listens), else the code-drawn idle eyes, or the demo (key x).
   if (requestedExpression >= 0) {
     const bool neutral = requestedExpression == expressions.find("neutral");
@@ -1386,6 +1414,8 @@ void loop() {
   int face = -1;
   if (!eyes.found()) {
     // no OLED: nothing to draw
+  } else if (asleep) {
+    face = expressions.find("sleepy");
   } else if (expressionHoldUntil != 0) {
     face = heldExpression;
   } else if (backend::inConversation()) {
