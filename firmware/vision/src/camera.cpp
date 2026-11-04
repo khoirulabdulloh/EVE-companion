@@ -54,6 +54,9 @@ bool camera_init() {
     s->set_vflip(s, 1);
     s->set_hmirror(s, 1);
   }
+  // Read the rotation from NVS now: the camera task may run with its stack in PSRAM, and any flash
+  // access from such a task (an NVS read too) crashes.
+  camera_rotation();
   return true;
 }
 
