@@ -14,6 +14,8 @@ int32_t txBuf[CHUNK];
 // C5 bench (2026-10-23); 1/16 (+24 dB) was audible but quiet, 1/8 (+30 dB) hissed. 0.09 is about +27 dB.
 constexpr float kMicGain = 0.09f;
 float dcX = 0, dcY = 0;  // DC blocker state
+int volumePct = 100;
+int32_t volumeQ15 = 32768;  // output scale, 1.0 = 32768
 
 #if defined(EVE_BOARD_C5)
 I2SClass i2s;
@@ -61,12 +63,19 @@ size_t write(const int16_t* samples, size_t count) {
   size_t done = 0;
   while (done < count) {
     const size_t n = min(count - done, CHUNK);
-    for (size_t i = 0; i < n; i++) txBuf[i] = int32_t(samples[done + i]) << 16;
+    for (size_t i = 0; i < n; i++) txBuf[i] = ((int32_t(samples[done + i]) * volumeQ15) >> 15) << 16;
     const size_t put = amp.write(reinterpret_cast<const uint8_t*>(txBuf), n * sizeof(int32_t)) / sizeof(int32_t);
     if (put == 0) break;
     done += put;
   }
   return done;
 }
+
+void setVolume(int percent) {
+  volumePct = constrain(percent, 0, 100);
+  volumeQ15 = volumePct * volumePct * 32768 / 10000;
+}
+
+int volume() { return volumePct; }
 
 }  // namespace audio

@@ -179,6 +179,10 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
         <div class="card"><h2>Behaviour <small>toggles reset on reboot</small></h2>
           <div id="toggles"></div>
         </div>
+        <div class="card" lang="id"><h2>Volume speaker <small>disimpan di EVE Main (#volume); juga lewat suara</small></h2>
+          <label class="f">Volume <b id="volVal">–</b><input type="range" id="vol" min="0" max="100" step="5" value="100"></label>
+          <div class="note small" style="margin-top:10px">100% = paling keras (default). Lebih keras lagi hanya lewat pin GAIN di modul MAX98357A.</div>
+        </div>
         <div class="card" lang="id"><h2>Lampu mood <small>LED ikut ekspresi dan suara (#mood)</small><span class="sp"></span><span class="badge" id="mdState">–</span></h2>
           <div class="toggle"><span>LED mengikuti ekspresi</span><label class="switch"><input type="checkbox" id="mdOn"><span></span></label></div>
           <label class="f" style="margin-top:8px">Kecerahan <b id="mdPctVal">30%</b><input type="range" id="mdPct" min="0" max="100" step="5" value="30"></label>

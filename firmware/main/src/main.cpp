@@ -75,6 +75,8 @@ int voicedMs = 0;
 bool moodLights = true;
 bool lightsManual = false;  // set_lights is in charge
 uint8_t moodBrightness = 30;  // percent
+// Speaker volume (audio::setVolume), 0..100 %, default 100 = loudest; NVS "eve"/"volume", #volume, set_volume.
+constexpr int kVolumeStep = 15;
 // Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
 constexpr float kYawLimitDeg = 45;
 constexpr float kPitchLimitDeg = 25;
@@ -1114,6 +1116,14 @@ void runMoodCommand(String arg) {
   printJsonLine("@mood ", doc);
 }
 
+void saveVolume(int pct) {
+  audio::setVolume(pct);
+  Preferences prefs;
+  prefs.begin("eve", false);
+  prefs.putUChar("volume", audio::volume());
+  prefs.end();
+}
+
 // --- Sleep: idle timeout, wake sources (touch, typed message, voice), settings in NVS "eve". ---
 const char* const kTouchWakeNote = "(The person just woke you up by touching you. Say a short, sleepy good morning.)";
 const char* const kVoiceWakeNote =
@@ -1163,6 +1173,7 @@ void loadSleepSettings() {
     voiceWakeMs = prefs.getUShort("vw_ms", voiceWakeMs);
     moodLights = prefs.getBool("mood_on", moodLights);
     moodBrightness = min<uint8_t>(prefs.getUChar("mood_pct", moodBrightness), 100);
+    audio::setVolume(prefs.getUChar("volume", 100));
     prefs.end();
   }
 }
@@ -1211,7 +1222,7 @@ void runSleepCommand(String arg) {
 }
 
 // Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
-// "#profile", "#vision ip", "#sleep", "#mood", plus the network commands above. Each answer is one line: "@tag " + JSON.
+// "#profile", "#vision ip", "#sleep", "#mood", "#volume", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
@@ -1244,6 +1255,7 @@ void runDashboardCommand(String cmd) {
     toggles["e"] = greetFaces;
     fillSleepStatus(doc["sleep"].to<JsonObject>());
     fillMoodStatus(doc["mood"].to<JsonObject>());
+    doc["volume"] = audio::volume();
     printJsonLine("@status ", doc);
   } else if (cmd == "sensors") {
     JsonDocument args;
@@ -1294,6 +1306,11 @@ void runDashboardCommand(String cmd) {
     runSleepCommand(cmd.substring(5));
   } else if (cmd == "mood" || cmd.startsWith("mood ")) {
     runMoodCommand(cmd.substring(4));
+  } else if (cmd == "volume" || cmd.startsWith("volume ")) {
+    String arg = cmd.substring(6);
+    arg.trim();
+    if (!arg.isEmpty()) saveVolume(arg.toInt());
+    Console.printf("@volume {\"volume\":%d}\n", audio::volume());
   } else {
     Console.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }
@@ -1320,6 +1337,7 @@ void printHelp() {
   Console.println("  #sleep | #sleep now | #sleep wake | #sleep {\"timeout_min\":5,\"voice_wake\":true,\"voice_rms\":1000,\"voice_ms\":400}");
   Console.printf("     idle sleep after %u min (0 = never), voice wake %s; now %s\n", sleepTimeoutMin, onOff(voiceWake),
                 asleep ? "asleep" : "awake");
+  Console.printf("  #volume [0-100]  speaker volume (%d %%, 100 = loudest; also by voice)\n", audio::volume());
   Console.printf("  #mood | #mood {\"on\":true,\"brightness\":30}  LED rings follow the face and voice (%s, %u %%%s)\n",
                 onOff(moodLights), moodBrightness, lightsManual ? ", set_lights in charge" : "");
   Console.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
@@ -1485,6 +1503,15 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["on"] = on;
     result["color"] = current;
     result["brightness"] = brightness;
+  } else if (strcmp(name, "set_volume") == 0) {
+    const char* step = args["step"] | "";
+    int pct = args["percent"] | audio::volume();
+    if (strcmp(step, "up") == 0) pct = audio::volume() + kVolumeStep;
+    if (strcmp(step, "down") == 0) pct = audio::volume() - kVolumeStep;
+    saveVolume(pct);
+    result["ok"] = true;
+    result["percent"] = audio::volume();
+    if (audio::volume() == 100 && strcmp(step, "up") == 0) result["note"] = "already at the loudest";
   } else if (strcmp(name, "sleep") == 0) {
     fallAsleep("sleep tool");
     result["ok"] = true;

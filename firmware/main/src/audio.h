@@ -12,4 +12,8 @@ namespace audio {
 bool begin();
 size_t read(int16_t* samples, size_t count);          // blocks until count samples arrive
 size_t write(const int16_t* samples, size_t count);   // blocks until queued for playback
+// Speaker volume 0..100 % (100 = the samples as they are, the loudest without clipping; 0 = mute).
+// Scaled on a square curve, so the slider steps sound even. Not saved here: main.cpp keeps it in flash.
+void setVolume(int percent);
+int volume();
 }  // namespace audio

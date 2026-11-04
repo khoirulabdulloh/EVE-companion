@@ -263,6 +263,7 @@ function onJson(tag, d) {
   else if (tag === "profile") renderProfile(d);
   else if (tag === "sleep") renderSleep(d, true);
   else if (tag === "mood") renderMood(d);
+  else if (tag === "volume") renderVolume(d.volume);
   else if (tag === "vision") event(d.error ? "Vision address: " + d.error : "Vision address sent: " + (d.main_ip || "cleared (mDNS)"));
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
@@ -295,6 +296,7 @@ function renderStatus(d) {
   renderToggles(d.toggles || {});
   renderSleep(d.sleep, false);
   renderMood(d.mood);
+  renderVolume(d.volume);
   if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
   $("backendNow").innerHTML = d.backend_addr
     ? `In use: <b>${esc(d.backend_addr)}</b> ${d.backend ? '<span class="badge ok">connected</span>' : '<span class="badge">connecting</span>'}`
@@ -381,6 +383,13 @@ function renderMood(m) {
   $("mdOn").checked = m.on && !m.manual;
   if (document.activeElement !== $("mdPct")) { $("mdPct").value = m.brightness; $("mdPctVal").textContent = m.brightness + "%"; }
 }
+// Volume (Main 0.8.7+): "#volume [0-100]" answers "@volume {volume}", also "volume" in @status.
+function renderVolume(v) {
+  if (v == null) { $("volVal").textContent = "Main < 0.8.7"; return; }
+  if (document.activeElement !== $("vol")) { $("vol").value = v; $("volVal").textContent = v + "%"; }
+}
+$("vol").oninput = () => ($("volVal").textContent = $("vol").value + "%");
+$("vol").onchange = () => send("#volume " + $("vol").value);
 $("mdOn").onchange = () => send("#mood " + JSON.stringify({ on: $("mdOn").checked }));
 $("mdPct").oninput = () => ($("mdPctVal").textContent = $("mdPct").value + "%");
 $("mdPct").onchange = () => send("#mood " + JSON.stringify({ brightness: parseInt($("mdPct").value, 10) }));

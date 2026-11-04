@@ -74,6 +74,20 @@ def robot_tools(expressions: list[str]) -> list[dict]:
             },
         },
     ]
+    tools.append({
+        "type": "function",
+        "name": "set_volume",
+        "description": "Change your speaker volume when the person asks you to speak louder or quieter, or "
+                       "for a level. step 'up' or 'down' changes it by a notch; percent sets it, 0 to 100 "
+                       "(100 = your loudest). Answer at the new volume.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "step": {"type": "string", "enum": ["up", "down"]},
+                "percent": {"type": "number", "minimum": 0, "maximum": 100},
+            },
+        },
+    })
     if "sleepy" in expressions:
         tools.append({
             "type": "function",
