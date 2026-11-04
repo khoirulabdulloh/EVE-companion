@@ -25,3 +25,9 @@ CONFIG_TUSB_MANUFACTURER="EVE"
 CONFIG_TUSB_PRODUCT="EVE Vision"
 
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+
+# Camera preview over WiFi: the camera driver's copy task (priority 23) on core 1, away from the WiFi and
+# TCP tasks on core 0; with it on core 0 the stream stalled about 1 s after every 4 segments (0.3 fps).
+# A larger send window lets one JPEG (about 10 KB) go out without waiting for ACKs.
+CONFIG_CAMERA_CORE1=y
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=11520
