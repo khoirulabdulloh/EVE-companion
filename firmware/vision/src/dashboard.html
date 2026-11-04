@@ -20,7 +20,7 @@
   input { flex:1; min-width:140px; padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
   button { padding:8px 12px; border:0; border-radius:6px; background:var(--accent); color:#fff; font:inherit; cursor:pointer; }
   button.ghost { background:transparent; color:var(--danger); border:1px solid var(--danger); }
-  #preview { width:100%; max-width:320px; aspect-ratio:4/3; background:#000; border-radius:6px; display:block; margin-top:10px; }
+  #preview { width:100%; max-width:320px; aspect-ratio:4/3; object-fit:contain; background:#000; border-radius:6px; display:block; margin-top:10px; }
   table { width:100%; border-collapse:collapse; }
   td { padding:6px 0; border-top:1px solid var(--line); }
   td:last-child { text-align:right; }
@@ -195,6 +195,10 @@ async function refresh() {
     $('quality').textContent = s.present ? `Last face: ${s.quality}` : '';
     $('enrollMsg').textContent = s.enroll;
     streamOn = s.stream; token = s.token; port = s.stream_port;
+    // A 90 or 270 degree turn gives a 240x320 (portrait) picture: keep the box in the same shape.
+    const portrait = s.rotate === 90 || s.rotate === 270;
+    $('preview').style.aspectRatio = portrait ? '3 / 4' : '4 / 3';
+    $('preview').style.maxWidth = portrait ? '240px' : '320px';
     showPreview();
     renderPeople(s.people);
     renderLabels(s.people);
