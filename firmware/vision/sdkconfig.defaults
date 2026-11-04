@@ -30,3 +30,7 @@ CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
 # preview lost packets (TCP retransmits, under 1 fps at the PC). Moving the camera task to core 1 and a
 # larger TCP send window (0.4.3) made it worse, so both are back at their defaults.
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
+
+# Allocations of 4 KB and more go to PSRAM (default 16 KB), leaving internal RAM to WiFi, DMA and the
+# face models. Drivers that need DMA memory ask for it explicitly.
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096

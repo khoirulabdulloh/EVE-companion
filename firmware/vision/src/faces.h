@@ -6,17 +6,19 @@
 #include <utility>
 #include <vector>
 
+#include "cJSON.h"
 #include "esp_camera.h"
 
 struct FaceResult {
   bool present = false;
   int count = 0;            // faces in view
   float x = 0, y = 0;       // centre of the largest face, 0..1 of the frame
-  bool identified = false;  // name/similarity are fresh from this frame
+  bool identified = false;  // name/similarity are fresh from this frame (false: no try, or poor face)
   std::string name;         // enrolled name, or "unknown"
-  float similarity = 0;
-  bool enroll_done = false;  // an enrollment request finished on this frame
+  float similarity = 0;     // score of the best person
+  bool enroll_done = false;  // an enrollment run finished on this frame
   bool enroll_ok = false;
+  int enroll_count = 0;      // samples stored by that run
   std::string enroll_name;
 };
 
@@ -27,6 +29,7 @@ struct FaceStore {
   int record_bytes = 0;      // bytes per sample in the store (and in PSRAM)
   uint32_t total_kb = 0, free_kb = 0;
   uint32_t room_samples = 0;  // about how many more samples fit (store space and PSRAM)
+  std::string sd_error;       // "ok", or why the card is not used
 };
 
 // Mounts the SD card at /sd and the "storage" flash partition at /faces, then loads the store: from the
@@ -34,16 +37,31 @@ struct FaceStore {
 bool faces_init();
 FaceStore faces_store();
 
-// Runs detection on an RGB565 frame. With identify=true also runs recognition
-// on the largest face. Performs a pending enrollment if one was requested.
+// Tries the SD card again at runtime (card put in after boot): mounts it and loads or moves the store
+// like at boot. Must run on a task with an internal-RAM stack (it may write flash). Returns a message.
+std::string faces_sd_rescan();
+
+// Runs detection on an RGB565 frame. With identify=true also runs recognition on the largest face, if
+// it passes the quality gates. Advances a running enrollment.
 FaceResult faces_process(const camera_fb_t *fb, bool identify);
 
 bool faces_valid_name(const char *name);
 
-// Queues an enrollment: the next frame with exactly one face is stored as a
-// sample for this name. Call several times (small head turns) for accuracy.
-bool faces_request_enroll(const char *name);
+// Starts a guided enrollment: over the next frames, n good samples (quality gates, no near-duplicates,
+// not matching another person) are collected for this name and then stored. n <= 0 means the default.
+bool faces_request_enroll(const char *name, int n = 0);
 std::string faces_enroll_message();
+std::string faces_last_quality();  // measurements of the last face checked, for tuning
+
+// Match threshold and margin (defaults in config.h, kept in NVS). Set from a task with an internal stack.
+bool faces_set_tuning(float threshold, float margin);
+void faces_tuning(float *threshold, float *margin);
+
+// Accuracy test: while on, every identification is scored against the true label (an enrolled name,
+// or "other" for a person who is not enrolled). Results add up until reset.
+bool faces_test_set(bool on, const char *label, bool reset);
+bool faces_test_active();
+cJSON *faces_test_report();  // caller deletes
 
 // (name, sample count), sorted by name.
 std::vector<std::pair<std::string, int>> faces_list();

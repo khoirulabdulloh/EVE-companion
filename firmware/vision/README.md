@@ -9,15 +9,18 @@ The board on hand reports **8 MB flash** and 8 MB octal PSRAM (not the N16R8 in 
 ## What it does
 
 - **Camera:** 320x240 RGB565, frame buffers in PSRAM.
-- **Faces:** esp-dl models from Espressif's component registry: `human_face_detect` (MSR+MNP) every frame, `human_face_recognition` (MFN, about 250 ms per face) on a new face and then once a second. Only the largest face is recognized.
-- **Store:** names and face embeddings (no images) in the `storage` flash partition (FAT, mounted at `/faces`). Deleting a person rewrites the file after zero-filling the old one. This is best effort: flash wear levelling can keep old sectors until they are reused. For a full wipe, erase the partition (see below).
+- **Faces:** esp-dl models from Espressif's component registry: `human_face_detect` (MSR+MNP) every frame, `human_face_recognition` (MFN, about 250 ms per face). Only the largest face is recognized. Since 0.5.2 recognition is strict (see Tuning): a frame is only used when the face passes quality gates (size, head pose from the keypoints, light, sharpness), a person's score is the mean of their 3 best samples, the best person must beat the next by a margin, and Main hears a name only after 2 identifications in a row agree. Until then recognition runs on every frame, then once a second.
+- **Store:** names and face embeddings (no images) in `/sd/eve/faces.bin` on the microSD card (FAT32, checked at boot or with `sd_rescan`), else in the `storage` flash partition (`/faces/faces.bin`). Samples are held in PSRAM. Deleting a person rewrites the file after zero-filling the old one. This is best effort: flash wear levelling and the card's controller can keep old sectors. For a full wipe of flash, erase the partition (see below).
+- **Guided enrollment (0.5.2):** one request collects several good samples (default 8, at most 15, within 30 s). A frame is skipped if there is not exactly one face, the face is small (under 70 px wide) or at the picture edge, the head is tilted or turned, the light is poor or the picture is blurry, or the sample is nearly the same as one already taken. The progress and the reason for a skip are in `enroll` (status). If the face matches a different enrolled person, the run stops and nothing is stored. When time is up, the samples taken are stored if there are at least 3.
+- **Accuracy test (0.5.2):** dashboard section, `/api/test` or the `test` command. While on, every identification is scored against who is really in front of the camera (an enrolled name, or `other` for someone not enrolled): correct, false accept (taken for someone else), false reject (shown as unknown), the own-person and best-other-person score ranges, and a suggested threshold just above the highest other-person score. Threshold and margin can be changed from the dashboard or with `tune` (kept in NVS).
+- **Maintenance without USB (0.5.2):** `POST /api/restart` or `{"cmd":"restart"}` restarts the board; `POST /api/sd_rescan` or `{"cmd":"sd_rescan"}` tries a card put in after boot (and moves the faces from flash to it, as at boot); `sd_error` in status says why a card is not used; `GET /api/log` returns the last 8 KB of the log.
 - **Dashboard:** `http://<board-ip>/`, HTTP basic auth. Shows who is in view, toggles the preview, enrolls samples, deletes one person or everyone.
 - **Preview:** MJPEG on port 81 and a USB webcam (UVC) on the USB-OTG port. Both are **off by default** and only carry frames while the preview is switched on (dashboard or UART `stream` command). JPEG is encoded only while someone is watching.
 - **UART link:** events to Main, commands from Main. No video.
 - **WiFi link (TCP, since 0.4.0):** Main (0.8.0+) runs a link server on TCP port 7070, announced by mDNS as `_evelink._tcp` on `eve.local`. This board is the client: it connects to the address Main sends over UART (`link_target`, see below), else the address of its last good session (kept in NVS), else looks Main up by mDNS (`_evelink._tcp`, then `eve.local`), and reconnects by itself (1 s, doubling up to 16 s). The first line is a hello with a shared token, `{"t":"hello","board":"vision","fw":"0.4.0","ip":"...","token":"..."}` (`LINK_TOKEN` in both boards' `secrets.h`, default `eve-link`); Main answers `{"t":"hello","board":"main","fw":"0.8.0","ok":true}` or closes the socket. After that the same JSON lines as on UART run over it, and both sides send a heartbeat every second (Main's is `{"t":"hb","up":123}`). Main closes the socket after 5 s without a line, this board after 5 s without one from Main. One Vision at a time: a new connection replaces the old one. Events and heartbeats always go out on UART and the TCP link; Main uses the UART copy whenever UART heartbeats arrive, else the TCP one. The token is sent in plain text: keep both boards on a trusted network.
 - **Main's address by hand:** on networks that block mDNS, send `{"cmd":"main_ip","ip":"192.168.1.50"}` (Main's IP) over any link, e.g. from a PC on the USB port, or `#vision ip` on Main while UART works (no address = Main's own IP, `#vision ip clear` = back to mDNS). `"ip":""` clears it. Stored in NVS and used instead of mDNS from the next connect. `status` shows `link_sessions` (sessions Main accepted since boot), `link_last` (why the last one ended) and `main_ip_manual`.
 - **Old WiFi link removed (0.4.2):** the WebSocket at `ws://<board>/link` that Main 0.7.x and older opened is gone; use Main 0.8.0 or newer.
-- **WiFi and lwIP buffers may use PSRAM (0.4.4):** the face models leave little internal RAM; `/api/status` shows `heap_int` and `heap_int_min` (free internal RAM now and lowest since boot).
+- **WiFi and lwIP buffers may use PSRAM (0.4.4):** the face models leave little internal RAM; `/api/status` shows `heap_int` and `heap_int_min` (free internal RAM now and lowest since boot), and since 0.5.2 `heap_int_low` (lowest while the camera loop runs) and `heap_int_block` (largest free block). Since 0.5.2 allocations of 4 KB and more go to PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL`), and the camera task's 16 KB stack is in PSRAM when the store is on the SD card (a task with its stack in PSRAM must not write flash). The boot log prints free internal RAM after each start step.
 - **WiFi power save is off:** with modem sleep the access point held every packet to the board until the next beacon (ping 150 to 370 ms), which cut the camera preview to under 1 fps.
 - **Update over WiFi (OTA):** `POST /api/ota` with the app image (`firmware.bin`) as body, dashboard login. It goes to the other app slot; the board answers `{"ok":true,"msg":"app1"}` and restarts into it, or keeps the running one if the image is bad. The dashboard's Flash page does this (Via: WiFi, board Vision). `{"cmd":"status"}` and `/api/status` show the running `slot`.
 
@@ -70,7 +73,7 @@ Vision to Main:
 |---|---|
 | `{"t":"face","id":"ahmed","conf":0.82,"x":0.41,"y":0.58}` | A face is in view, at most every 200 ms. `id` is `"unknown"` below the match threshold. `x`, `y` are the face centre, 0..1 from the top-left of the image. |
 | `{"t":"lost"}` | No face for 1 s. |
-| `{"t":"enrolled","id":"ahmed","ok":true}` | An enrollment sample was stored (or failed). |
+| `{"t":"enrolled","id":"ahmed","ok":true,"count":8}` | An enrollment run finished: `count` samples stored, or `ok:false` (see `enroll` in status for why). |
 | `{"t":"hb","up":123,"people":3,"stream":false,"ip":"192.168.1.23"}` | Heartbeat, every second. Main treats about 3 s without one as "Vision offline" on that link. `ip` is the board's WiFi address (empty when not on a network), shown in Main's status. |
 | `{"t":"ack","cmd":"forget","ok":true}` | Reply to a command. |
 | `{"t":"people","ids":["ahmed","sara"]}` | Reply to `list`. |
@@ -80,7 +83,11 @@ Main to Vision:
 
 | Command | Effect |
 |---|---|
-| `{"cmd":"enroll","id":"ahmed"}` | Store one sample from the next frame with exactly one face. Repeat 3 to 5 times. |
+| `{"cmd":"enroll","id":"ahmed","n":8}` | Guided enrollment of `n` good samples (default 8, max 15). Answer: `ack` at once, `enrolled` when done. |
+| `{"cmd":"test","on":true,"label":"ahmed","reset":true}` | Accuracy test on (`label`: enrolled name or `other`; `reset` clears the totals). `"on":false` stops it and answers `{"t":"test","frames":..,"correct":..,"false_accept":..,"false_reject":..,"suggested_threshold":..}`. |
+| `{"cmd":"tune","threshold":0.62,"margin":0.08}` | Set the match threshold (0.30-0.95) and margin (0-0.50), kept in NVS. Answer: `ack`. |
+| `{"cmd":"restart"}` | Restart the board about 1 s after the `ack`. |
+| `{"cmd":"sd_rescan"}` | Try the SD card again. Answer `{"t":"sd","msg":"...","store":"sd"}`. |
 | `{"cmd":"forget","id":"ahmed"}` | Delete all samples for that person ("forget me"). |
 | `{"cmd":"forget_all"}` | Delete everyone. |
 | `{"cmd":"stream","on":true}` | Preview on or off. |
@@ -92,10 +99,12 @@ Main to Vision:
 | `{"cmd":"main_ip","ip":"192.168.1.50"}` | Main's address for the TCP link, for networks without mDNS; `""` = find Main by mDNS again. Answer: `ack`. |
 | `{"cmd":"wifi_list"}` | Answer `{"t":"wifi","ssids":[...],"ssid":"home","ip":"192.168.1.23"}`: saved networks, the one in use and the dashboard address. |
 
-Names: 1 to 31 characters, letters, digits, space, `-` or `_`; `unknown` is reserved.
+Names: 1 to 31 characters, letters, digits, space, `-` or `_`; `unknown` and `other` are reserved.
 
 ## Tuning (src/config.h)
 
-- `FACE_MATCH_THRESHOLD` (0.55): cosine similarity needed to accept a match. Raise it if strangers get named, lower it if enrolled people show as unknown. Record test results in `docs/` (PLAN.md Phase 3 acceptance).
+- `FACE_MATCH_THRESHOLD` (0.55) and `FACE_MATCH_MARGIN` (0.08): defaults for the score a person needs and how far they must beat the next person. Raise the threshold if strangers get named, lower it if enrolled people show as unknown; use the accuracy test to choose, then save from the dashboard (NVS overrides config.h). Record test results in `docs/` (PLAN.md Phase 3 acceptance).
+- `FACE_TOPK` (3), `FACE_CONFIRM_VOTES` (2): samples averaged per person, identifications in a row before Main hears a name.
+- Quality gates (`ID_*` for recognition, `ENROLL_*` and `FACE_*` for enrollment): face size, yaw, roll, pitch, light and sharpness. The dashboard shows the measured values of the last face (`quality` in status) to tune them. The sharpness limit (3.0) is a first guess, not yet checked on the board.
 - If detection never fires on real hardware, the RGB565 byte order may be the cause: try `DL_IMAGE_PIX_TYPE_RGB565LE` in `faces.cpp`.
 - The image is turned 180 degrees in the sensor (`CAM_ROTATE_180` in `config.h`), because the camera on the user's board is mounted upside down. Set it to 0 for a board where the image is upright without it.

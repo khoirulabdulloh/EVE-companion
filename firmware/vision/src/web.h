@@ -2,3 +2,4 @@
 #pragma once
 
 void web_start();
+void web_restart_soon();  // restarts the board about 1 s later, after an answer went out

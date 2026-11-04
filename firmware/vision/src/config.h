@@ -37,9 +37,37 @@
 #define LINK_RX_PIN 41
 #define LINK_BAUD 115200
 
-// Face recognition tuning. Cosine similarity, 0..1; raise to cut false accepts.
+// Face recognition tuning. Cosine similarity, 0..1. A person's score is the mean of their FACE_TOPK best
+// sample similarities. A name is accepted only if its score >= threshold AND beats the next person by
+// the margin; Main hears it only after FACE_CONFIRM_VOTES identifications in a row agree. Threshold and
+// margin are defaults: the dashboard's accuracy test can change them (kept in NVS).
 #define FACE_MATCH_THRESHOLD 0.55f
-#define RECOGNIZE_INTERVAL_MS 1000  // re-check identity while a face stays in view
+#define FACE_MATCH_MARGIN 0.08f
+#define FACE_TOPK 3
+#define FACE_CONFIRM_VOTES 2
+#define RECOGNIZE_INTERVAL_MS 1000  // re-check identity while a confirmed face stays in view
+
+// Face quality gates (pixels of the rotated frame, luma 0..255). Recognition skips a frame that fails
+// (no vote); enrollment uses the stricter values. Sharpness = mean luma step between neighbour pixels.
+#define ID_MIN_FACE_PX 48
+#define ID_MAX_YAW 0.35f      // nose offset from the eye midpoint / eye distance
+#define ENROLL_MIN_FACE_PX 70
+#define ENROLL_MAX_YAW 0.25f
+#define FACE_EDGE_PX 6        // enrollment: face box this far from every frame edge
+#define FACE_MAX_ROLL_DEG 15  // eye line angle
+#define FACE_PITCH_MIN 0.30f  // nose height between eyes (0) and mouth (1); straight is about 0.5
+#define FACE_PITCH_MAX 0.70f
+#define FACE_MIN_LUMA 50
+#define FACE_MAX_LUMA 215
+#define FACE_MIN_SHARP 3.0f
+
+// Guided enrollment: one request takes several good samples.
+#define ENROLL_DEFAULT_SAMPLES 8
+#define ENROLL_MAX_SAMPLES 15
+#define ENROLL_MIN_SAMPLES 3   // stored at the timeout only if at least this many were taken
+#define ENROLL_TIMEOUT_MS 30000
+#define ENROLL_GAP_MS 300      // between two samples
+#define ENROLL_DUP_SIM 0.97f   // a sample this similar to one already taken in the run is skipped
 #define FACE_EVENT_INTERVAL_MS 200  // "face" events to Main, for head tracking
 #define FACE_LOST_MS 1000           // no face this long -> "lost" event
 #define HEARTBEAT_MS 1000

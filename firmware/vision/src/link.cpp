@@ -23,6 +23,7 @@
 #include "stream.h"
 #include "version.h"
 #include "vision.h"
+#include "web.h"
 #include "wifi.h"
 
 #if __has_include("secrets.h")
@@ -76,9 +77,10 @@ void link_send_face(const char *id, float conf, float x, float y) {
 
 void link_send_lost() { send_line("{\"t\":\"lost\"}"); }
 
-void link_send_enroll_result(const char *id, bool ok) {
-  char buf[96];
-  snprintf(buf, sizeof(buf), "{\"t\":\"enrolled\",\"id\":\"%s\",\"ok\":%s}", id, ok ? "true" : "false");
+void link_send_enroll_result(const char *id, bool ok, int count) {
+  char buf[112];
+  snprintf(buf, sizeof(buf), "{\"t\":\"enrolled\",\"id\":\"%s\",\"ok\":%s,\"count\":%d}", id, ok ? "true" : "false",
+           count);
   send_line(buf);
 }
 
@@ -111,7 +113,10 @@ static void handle_line(Chan from, const char *line) {
   if (strcmp(c, "ping") == 0) {
     send_to(from, "{\"t\":\"pong\"}");
   } else if (strcmp(c, "enroll") == 0) {
-    send_ack(from, c, faces_request_enroll(name));  // result follows as "enrolled" on the Main link
+    // {"cmd":"enroll","id":"ahmed","n":8}: n good samples (default 8, max 15); the result follows as
+    // "enrolled" on the Main link, progress is in "status" (enroll).
+    const cJSON *n = cJSON_GetObjectItem(msg, "n");
+    send_ack(from, c, faces_request_enroll(name, cJSON_IsNumber(n) ? n->valueint : 0));
   } else if (strcmp(c, "forget") == 0) {
     send_ack(from, c, faces_valid_name(name) && faces_forget(name) > 0);
   } else if (strcmp(c, "forget_all") == 0) {
@@ -145,10 +150,12 @@ static void handle_line(Chan from, const char *line) {
     cJSON_AddStringToObject(out, "enroll", faces_enroll_message().c_str());
     const FaceStore st = faces_store();
     cJSON_AddStringToObject(out, "store", st.where);
+    cJSON_AddStringToObject(out, "sd_error", st.sd_error.c_str());
     cJSON_AddNumberToObject(out, "samples", st.samples);
     cJSON_AddNumberToObject(out, "store_free_kb", st.free_kb);
     cJSON_AddNumberToObject(out, "room_samples", st.room_samples);
     cJSON_AddNumberToObject(out, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    cJSON_AddNumberToObject(out, "heap_int_low", v.heap_int_low);
     cJSON_AddNumberToObject(out, "heap_psram", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     cJSON *people = cJSON_AddArrayToObject(out, "people");
     for (const auto &p : faces_list()) {
@@ -180,6 +187,41 @@ static void handle_line(Chan from, const char *line) {
   } else if (strcmp(c, "main_ip") == 0) {  // Main's address for the TCP link; "" = find it by mDNS
     const cJSON *ip = cJSON_GetObjectItem(msg, "ip");
     send_ack(from, c, cJSON_IsString(ip) && set_manual_main_ip(ip->valuestring));
+  } else if (strcmp(c, "restart") == 0) {
+    send_ack(from, c, true);
+    web_restart_soon();
+  } else if (strcmp(c, "sd_rescan") == 0) {  // try the SD card again (put in after boot)
+    cJSON *out = cJSON_CreateObject();
+    cJSON_AddStringToObject(out, "t", "sd");
+    cJSON_AddStringToObject(out, "msg", faces_sd_rescan().c_str());
+    cJSON_AddStringToObject(out, "store", faces_store().where);
+    send_json(from, out);
+  } else if (strcmp(c, "test") == 0) {  // {"cmd":"test","on":true,"label":"ahmed"|"other","reset":true}
+    const cJSON *label = cJSON_GetObjectItem(msg, "label");
+    const bool on = cJSON_IsTrue(cJSON_GetObjectItem(msg, "on"));
+    const bool ok = faces_test_set(on, cJSON_IsString(label) ? label->valuestring : "",
+                                   cJSON_IsTrue(cJSON_GetObjectItem(msg, "reset")));
+    if (on || !ok) {
+      send_ack(from, c, ok);
+    } else {  // stopped: short totals (the dashboard's /api/test has the full report)
+      cJSON *r = faces_test_report();
+      cJSON *out = cJSON_CreateObject();
+      cJSON_AddStringToObject(out, "t", "test");
+      for (const char *k : {"frames", "skipped", "correct", "false_accept", "false_reject", "suggested_threshold"}) {
+        const cJSON *v = cJSON_GetObjectItem(r, k);
+        if (v) cJSON_AddNumberToObject(out, k, v->valuedouble);
+      }
+      cJSON_Delete(r);
+      send_json(from, out);
+    }
+  } else if (strcmp(c, "tune") == 0) {  // {"cmd":"tune","threshold":0.62,"margin":0.08}
+    float thr, margin;
+    faces_tuning(&thr, &margin);
+    const cJSON *t = cJSON_GetObjectItem(msg, "threshold");
+    const cJSON *m = cJSON_GetObjectItem(msg, "margin");
+    if (cJSON_IsNumber(t)) thr = t->valuedouble;
+    if (cJSON_IsNumber(m)) margin = m->valuedouble;
+    send_ack(from, c, faces_set_tuning(thr, margin));
   } else if (strcmp(c, "wifi_list") == 0) {
     cJSON *out = cJSON_CreateObject();
     cJSON_AddStringToObject(out, "t", "wifi");

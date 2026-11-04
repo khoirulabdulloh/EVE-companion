@@ -8,4 +8,4 @@ void link_init();
 
 void link_send_face(const char *id, float conf, float x, float y);
 void link_send_lost();
-void link_send_enroll_result(const char *id, bool ok);
+void link_send_enroll_result(const char *id, bool ok, int count);

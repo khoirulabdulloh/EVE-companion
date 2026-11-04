@@ -25,6 +25,11 @@
   td { padding:6px 0; border-top:1px solid var(--line); }
   td:last-child { text-align:right; }
   #seen { font-size:18px; font-weight:600; }
+  select { padding:8px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--text); font:inherit; }
+  input.small { flex:0 0 80px; min-width:0; }
+  pre { max-height:320px; overflow:auto; font-size:12px; background:var(--bg); padding:8px; border-radius:6px; white-space:pre-wrap; }
+  .grid td:first-child { color:var(--muted); text-align:left; }
+  .grid td:last-child { text-align:left; padding-left:12px; }
 </style>
 </head>
 <body>
@@ -35,6 +40,7 @@
     <h2>Now seeing</h2>
     <div id="seen">-</div>
     <div class="muted" id="meta"></div>
+    <div class="muted" id="quality"></div>
   </section>
 
   <section>
@@ -48,10 +54,11 @@
 
   <section>
     <h2>Teach a face</h2>
-    <p class="muted">Only enroll people who have agreed. One face in view, good light. Add 3 to 5 samples per person, turning the head slightly between them.</p>
+    <p class="muted">Only enroll people who have agreed. One face in view, good light, about 40-80 cm from the camera. One click takes several good samples; follow the hints (small head turns). Blurry, dark, small or turned faces are skipped.</p>
     <div class="row">
       <input id="name" maxlength="31" placeholder="Name, e.g. ahmed">
-      <button id="enroll">Add sample</button>
+      <input id="count" class="small" type="number" min="1" max="15" value="8" title="Samples">
+      <button id="enroll">Enroll</button>
     </div>
     <p class="muted" id="enrollMsg"></p>
   </section>
@@ -63,6 +70,36 @@
     <div class="row" style="margin-top:10px">
       <button class="ghost" id="forgetAll">Delete everyone</button>
     </div>
+  </section>
+
+  <section>
+    <h2>Accuracy test</h2>
+    <p class="muted">Pick who is in front of the camera, press Start, and move naturally (closer, further, small turns) for 20-30 s, then Stop. Run it once for each enrolled person, and once with "someone not enrolled" in front of the camera. Totals add up until Reset.</p>
+    <div class="row">
+      <select id="label"></select>
+      <button id="testStart">Start</button>
+      <button id="testStop">Stop</button>
+      <button class="ghost" id="testReset">Reset</button>
+    </div>
+    <table class="grid" id="testTable" style="margin-top:10px"></table>
+    <div class="row" style="margin-top:10px">
+      <span class="muted">Threshold</span><input id="thr" class="small" type="number" step="0.01" min="0.3" max="0.95">
+      <span class="muted">Margin</span><input id="margin" class="small" type="number" step="0.01" min="0" max="0.5">
+      <button id="tune">Save</button>
+      <span class="muted" id="tuneMsg"></span>
+    </div>
+  </section>
+
+  <section>
+    <h2>Maintenance</h2>
+    <table class="grid" id="sys"></table>
+    <div class="row" style="margin-top:10px">
+      <button id="sdRescan">Check SD card</button>
+      <button id="showLog">Show log</button>
+      <button class="ghost" id="restart">Restart Vision</button>
+      <span class="muted" id="sysMsg"></span>
+    </div>
+    <pre id="log" hidden></pre>
   </section>
 </main>
 <script>
@@ -106,15 +143,73 @@ function renderPeople(people) {
   $('empty').hidden = people.length > 0;
 }
 
+function rows(table, pairs) {
+  const t = $(table);
+  t.textContent = '';
+  for (const [k, v] of pairs) {
+    const tr = t.insertRow();
+    tr.insertCell().textContent = k;
+    tr.insertCell().textContent = v;
+  }
+}
+
+function renderLabels(people) {
+  const sel = $('label');
+  const want = ['other', ...people.map((p) => p.id)];
+  if ([...sel.options].map((o) => o.value).join('|') === want.join('|')) return;
+  const keep = sel.value;
+  sel.textContent = '';
+  for (const v of want) sel.add(new Option(v === 'other' ? 'someone not enrolled' : v, v));
+  if (want.includes(keep)) sel.value = keep;
+}
+
+const pct = (a, b) => (b ? `${Math.round((100 * a) / b)}%` : '-');
+const sc = (o) => (o.n ? `${o.min.toFixed(2)} / ${o.avg.toFixed(2)} / ${o.max.toFixed(2)} (${o.n})` : '-');
+
+async function refreshTest() {
+  const t = await (await fetch('/api/test')).json();
+  const n = t.frames;
+  const pairs = [
+    ['Status', t.active ? `running, person: ${t.label === 'other' ? 'someone not enrolled' : t.label}` : 'stopped'],
+    ['Checks / skipped (poor view)', `${n} / ${t.skipped}`],
+    ['Correct', `${t.correct} (${pct(t.correct, n)})`],
+    ['Wrong person (false accept)', `${t.false_accept} (${pct(t.false_accept, n)})`],
+    ['Not recognised (false reject)', `${t.false_reject} (${pct(t.false_reject, n)})`],
+    ['Own-person score min / avg / max', sc(t.genuine)],
+    ['Best other-person score min / avg / max', sc(t.impostor)],
+  ];
+  if (t.suggested_threshold !== undefined) {
+    const pass = t.genuine_pass_at_suggested !== undefined ? `, own person passes ${Math.round(100 * t.genuine_pass_at_suggested)}% of checks` : '';
+    pairs.push(['Suggested threshold', `${t.suggested_threshold.toFixed(2)}${pass}`]);
+  } else {
+    pairs.push(['Suggested threshold', 'needs a test with someone not enrolled (or two enrolled people)']);
+  }
+  rows('testTable', pairs);
+}
+
 async function refresh() {
   try {
     const s = await (await fetch('/api/status')).json();
     $('seen').textContent = s.present ? `${s.id || '...'}${s.id && s.id !== 'unknown' ? ` (${s.conf.toFixed(2)})` : ''}` : 'Nobody';
     $('meta').textContent = `${s.faces} face(s) in frame, ${s.fps.toFixed(1)} fps, up ${s.uptime}s`;
+    $('quality').textContent = s.present ? `Last face: ${s.quality}` : '';
     $('enrollMsg').textContent = s.enroll;
     streamOn = s.stream; token = s.token; port = s.stream_port;
     showPreview();
     renderPeople(s.people);
+    renderLabels(s.people);
+    if (document.activeElement !== $('thr') && document.activeElement !== $('margin')) {
+      $('thr').value = s.threshold.toFixed(2);
+      $('margin').value = s.margin.toFixed(2);
+    }
+    rows('sys', [
+      ['Firmware', `${s.version} (${s.slot})`],
+      ['Face store', `${s.store === 'sd' ? 'SD card' : 'flash'}, ${s.samples} samples, ${Math.round(s.store_free_kb / 1024)} MB free, room for ${s.room_samples} more`],
+      ['SD card', s.sd_error],
+      ['Internal RAM free / lowest running / lowest since boot', `${s.heap_int} / ${s.heap_int_low} / ${s.heap_int_min} bytes`],
+      ['PSRAM free', `${Math.round(s.heap_psram / 1024)} KB`],
+    ]);
+    if (s.test || $('testTable').rows.length === 0) refreshTest();
   } catch (e) {
     $('meta').textContent = 'Board not reachable';
   }
@@ -122,8 +217,30 @@ async function refresh() {
 
 $('toggle').onclick = async () => { await post(`/api/stream?on=${streamOn ? 0 : 1}`); refresh(); };
 $('enroll').onclick = async () => {
-  const r = await post(`/api/enroll?name=${encodeURIComponent($('name').value.trim())}`);
+  const r = await post(`/api/enroll?name=${encodeURIComponent($('name').value.trim())}&n=${$('count').value}`);
   $('enrollMsg').textContent = r.msg;
+};
+$('testStart').onclick = async () => {
+  const r = await post(`/api/test?on=1&label=${encodeURIComponent($('label').value)}`);
+  if (!r.ok) alert(r.msg);
+  refreshTest();
+};
+$('testStop').onclick = async () => { await post('/api/test?on=0'); refreshTest(); };
+$('testReset').onclick = async () => { await post('/api/test?on=0&reset=1'); refreshTest(); };
+$('tune').onclick = async () => {
+  const r = await post(`/api/tune?threshold=${$('thr').value}&margin=${$('margin').value}`);
+  $('tuneMsg').textContent = r.msg;
+  refreshTest();
+};
+$('sdRescan').onclick = async () => { $('sysMsg').textContent = (await post('/api/sd_rescan')).msg; refresh(); };
+$('restart').onclick = async () => {
+  if (confirm('Restart the Vision board?')) $('sysMsg').textContent = (await post('/api/restart')).msg;
+};
+$('showLog').onclick = async () => {
+  const pre = $('log');
+  pre.textContent = await (await fetch('/api/log')).text();
+  pre.hidden = false;
+  pre.scrollTop = pre.scrollHeight;
 };
 $('forgetAll').onclick = async () => {
   if (confirm('Delete face data for everyone?')) { await post('/api/forget_all'); refresh(); }

@@ -16,6 +16,7 @@
 #include "esp_system.h"
 #include "esp_timer.h"
 #include "faces.h"
+#include "logbuf.h"
 #include "mbedtls/base64.h"
 #include "stream.h"
 #include "version.h"
@@ -105,10 +106,19 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_AddStringToObject(j, "enroll", faces_enroll_message().c_str());
   cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
   cJSON_AddNumberToObject(j, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));  // WiFi/TCP buffers
-  cJSON_AddNumberToObject(j, "heap_int_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
+  cJSON_AddNumberToObject(j, "heap_int_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));  // since boot
+  cJSON_AddNumberToObject(j, "heap_int_low", v.heap_int_low);  // lowest while running
+  cJSON_AddNumberToObject(j, "heap_int_block", heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
   cJSON_AddNumberToObject(j, "heap_psram", heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
   const FaceStore st = faces_store();
   cJSON_AddStringToObject(j, "store", st.where);
+  cJSON_AddStringToObject(j, "sd_error", st.sd_error.c_str());
+  float thr, margin;
+  faces_tuning(&thr, &margin);
+  cJSON_AddNumberToObject(j, "threshold", thr);
+  cJSON_AddNumberToObject(j, "margin", margin);
+  cJSON_AddStringToObject(j, "quality", faces_last_quality().c_str());
+  cJSON_AddBoolToObject(j, "test", faces_test_active());
   cJSON_AddNumberToObject(j, "samples", st.samples);
   cJSON_AddNumberToObject(j, "store_total_kb", st.total_kb);
   cJSON_AddNumberToObject(j, "store_free_kb", st.free_kb);
@@ -127,12 +137,71 @@ static esp_err_t status_handler(httpd_req_t *req) {
 
 static esp_err_t enroll_handler(httpd_req_t *req) {
   if (!authorized(req)) return ESP_OK;
-  char name[48] = "";
+  char name[48] = "", n[8] = "";
   query_param(req, "name", name, sizeof(name));
-  if (!faces_request_enroll(name)) {
-    return send_result(req, false, "Name must be 1-31 letters, digits, space, - or _");
+  query_param(req, "n", n, sizeof(n));
+  if (!faces_request_enroll(name, atoi(n))) {
+    return send_result(req, false, "Name must be 1-31 letters, digits, space, - or _ (not unknown or other)");
   }
   return send_result(req, true, "Look at the camera");
+}
+
+static void restart_cb(void *) { esp_restart(); }
+
+void web_restart_soon() {  // after the answer went out
+  esp_timer_create_args_t t = {};
+  t.callback = restart_cb;
+  t.name = "restart";
+  esp_timer_handle_t timer;
+  if (esp_timer_create(&t, &timer) == ESP_OK) esp_timer_start_once(timer, 1000 * 1000);
+}
+
+static esp_err_t restart_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  ESP_LOGI(TAG, "restart requested from the dashboard");
+  web_restart_soon();
+  return send_result(req, true, "Restarting, back in about 10 s");
+}
+
+static esp_err_t sd_rescan_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  const std::string msg = faces_sd_rescan();
+  return send_result(req, msg.rfind("SD card", 0) == 0, msg.c_str());
+}
+
+static esp_err_t log_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  const std::string text = logbuf_text();
+  httpd_resp_set_type(req, "text/plain; charset=utf-8");
+  return httpd_resp_send(req, text.data(), text.size());
+}
+
+static esp_err_t test_get_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  return send_json(req, faces_test_report());
+}
+
+// POST /api/test?on=1&label=KHOIRUL (or label=other), on=0 to stop, reset=1 to clear the totals.
+static esp_err_t test_set_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  char on[4] = "0", label[48] = "", reset[4] = "0";
+  query_param(req, "on", on, sizeof(on));
+  query_param(req, "label", label, sizeof(label));
+  query_param(req, "reset", reset, sizeof(reset));
+  const bool ok = faces_test_set(strcmp(on, "1") == 0, label, strcmp(reset, "1") == 0);
+  return send_result(req, ok, ok ? "ok" : "Label must be an enrolled name or other");
+}
+
+// POST /api/tune?threshold=0.62&margin=0.08
+static esp_err_t tune_handler(httpd_req_t *req) {
+  if (!authorized(req)) return ESP_OK;
+  char t[12] = "", m[12] = "";
+  float thr, margin;
+  faces_tuning(&thr, &margin);
+  if (query_param(req, "threshold", t, sizeof(t))) thr = atof(t);
+  if (query_param(req, "margin", m, sizeof(m))) margin = atof(m);
+  const bool ok = faces_set_tuning(thr, margin);
+  return send_result(req, ok, ok ? "Saved" : "Threshold 0.30-0.95, margin 0-0.50");
 }
 
 static esp_err_t forget_handler(httpd_req_t *req) {
@@ -204,8 +273,6 @@ static esp_err_t ota_preflight_handler(httpd_req_t *req) {
   return httpd_resp_send(req, nullptr, 0);
 }
 
-static void restart_cb(void *) { esp_restart(); }
-
 // Firmware update over WiFi: the request body is the app image (firmware.bin). It goes to the other app
 // slot (partitions.csv); the board restarts into it, and keeps running the old one if the image is bad.
 static esp_err_t ota_handler(httpd_req_t *req) {
@@ -248,11 +315,7 @@ static esp_err_t ota_handler(httpd_req_t *req) {
   }
   send_result(req, true, part->label);
   ESP_LOGI(TAG, "ota: done, restarting into %s", part->label);
-  esp_timer_create_args_t t = {};  // restart once the answer went out
-  t.callback = restart_cb;
-  t.name = "ota_restart";
-  esp_timer_handle_t timer;
-  if (esp_timer_create(&t, &timer) == ESP_OK) esp_timer_start_once(timer, 1000 * 1000);
+  web_restart_soon();
   return ESP_OK;
 }
 
@@ -275,7 +338,7 @@ void web_start() {
 
   httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
   cfg.server_port = WEB_PORT;
-  cfg.max_uri_handlers = 12;
+  cfg.max_uri_handlers = 16;
   httpd_handle_t web = nullptr;
   if (httpd_start(&web, &cfg) != ESP_OK) {
     ESP_LOGE(TAG, "dashboard server failed to start");
@@ -289,6 +352,12 @@ void web_start() {
   add(web, "/api/stream", HTTP_POST, stream_toggle_handler);
   add(web, "/api/ota", HTTP_POST, ota_handler);
   add(web, "/api/ota", HTTP_OPTIONS, ota_preflight_handler);
+  add(web, "/api/restart", HTTP_POST, restart_handler);
+  add(web, "/api/sd_rescan", HTTP_POST, sd_rescan_handler);
+  add(web, "/api/log", HTTP_GET, log_handler);
+  add(web, "/api/test", HTTP_GET, test_get_handler);
+  add(web, "/api/test", HTTP_POST, test_set_handler);
+  add(web, "/api/tune", HTTP_POST, tune_handler);
   httpd_config_t scfg = HTTPD_DEFAULT_CONFIG();
   scfg.server_port = STREAM_PORT;
   scfg.ctrl_port = cfg.ctrl_port + 1;
