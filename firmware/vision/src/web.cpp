@@ -9,6 +9,7 @@
 #include "config.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_ota_ops.h"
 #include "esp_random.h"
 #include "esp_system.h"
@@ -101,6 +102,8 @@ static esp_err_t status_handler(httpd_req_t *req) {
   cJSON_AddNumberToObject(j, "stream_port", STREAM_PORT);
   cJSON_AddStringToObject(j, "enroll", faces_enroll_message().c_str());
   cJSON_AddNumberToObject(j, "uptime", esp_timer_get_time() / 1000000);
+  cJSON_AddNumberToObject(j, "heap_int", heap_caps_get_free_size(MALLOC_CAP_INTERNAL));  // WiFi/TCP buffers
+  cJSON_AddNumberToObject(j, "heap_int_min", heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
   cJSON_AddStringToObject(j, "version", EVE_VISION_VERSION);
   cJSON_AddStringToObject(j, "slot", esp_ota_get_running_partition()->label);
   cJSON *people = cJSON_AddArrayToObject(j, "people");
