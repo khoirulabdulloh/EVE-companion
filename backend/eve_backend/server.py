@@ -2,6 +2,8 @@
 import asyncio
 import json
 import logging
+import re
+import time
 from importlib import resources
 
 from websockets.asyncio.server import ServerConnection, serve
@@ -15,6 +17,12 @@ log = logging.getLogger(__name__)
 
 AUDIO_FRAME_BYTES = SAMPLE_RATE * 2 // 10  # 100 ms
 BACKEND_TOOL_NAMES = {tool["name"] for tool in BACKEND_TOOLS}
+# The model sometimes says good night without calling the sleep tool, so EVE stayed awake. A reply that says
+# good night with no sleep call in the last SLEEP_CALL_WINDOW_S makes the backend call sleep on the robot itself;
+# the robot's result for AUTO_SLEEP_ID is not passed to the model.
+GOOD_NIGHT = re.compile(r"\bgood ?night\b|\bsweet dreams\b|\bi[’']?ll (?:rest|sleep|take a nap) now\b", re.IGNORECASE)
+AUTO_SLEEP_ID = "backend_auto_sleep"
+SLEEP_CALL_WINDOW_S = 30
 
 
 def build_instructions(persona: str, robot_name: str, profile: ProfileStore) -> str:
@@ -110,10 +118,13 @@ class Robot:
 class Conversation:
     """One provider session, from the robot's "start" to its "end" (or disconnect)."""
 
-    def __init__(self, robot: Robot, provider: Provider):
+    def __init__(self, robot: Robot, provider: Provider, can_sleep: bool):
         self._owner = robot
         self._robot = robot.ws
         self.provider = provider
+        self._can_sleep = can_sleep  # the robot offers the sleep tool
+        self._said_good_night = False  # in the reply now streaming
+        self._last_sleep_call = 0.0
         self._pump = asyncio.create_task(self._forward_events())
 
     async def _forward_events(self) -> None:
@@ -125,6 +136,8 @@ class Conversation:
                         await self._robot.send(payload[i:i + AUDIO_FRAME_BYTES])
                 elif kind == "text":
                     log.info("EVE: %s", payload)
+                    if GOOD_NIGHT.search(payload):
+                        self._said_good_night = True
                     await self._robot.send(json.dumps({"t": "say", "text": payload}, ensure_ascii=False))
                 elif kind == "call" and payload["name"] in BACKEND_TOOL_NAMES:
                     log.info("tool call: %s (backend)", payload["name"])  # arguments may hold health data
@@ -132,12 +145,23 @@ class Conversation:
                     await self.provider.send_tool_result(payload["id"], result)
                 elif kind == "call":
                     log.info("tool call: %s %s", payload["name"], payload["args"])
+                    if payload["name"] == "sleep":
+                        self._last_sleep_call = time.monotonic()
                     await self._robot.send(json.dumps({"t": "call", **payload}))
                 else:
+                    if kind == "done":
+                        await self._sleep_if_said_good_night()
                     await self._robot.send(json.dumps({"t": kind}))
         except Exception:
             log.exception("provider stream failed")
             await self._robot.send(json.dumps({"t": "end"}))
+
+    async def _sleep_if_said_good_night(self) -> None:
+        said, self._said_good_night = self._said_good_night, False
+        if said and self._can_sleep and time.monotonic() - self._last_sleep_call > SLEEP_CALL_WINDOW_S:
+            log.info("EVE said good night without the sleep tool: calling sleep on the robot")
+            self._last_sleep_call = time.monotonic()
+            await self._robot.send(json.dumps({"t": "call", "id": AUTO_SLEEP_ID, "name": "sleep", "args": {}}))
 
     async def close(self) -> None:
         self._pump.cancel()
@@ -176,11 +200,13 @@ async def handle_robot(ws: ServerConnection, settings: Settings, persona: str, n
                     log.exception("could not start the provider")
                     await ws.send(json.dumps({"t": "end"}))
                     continue
-                robot.conversation = Conversation(robot, provider)
+                robot.conversation = Conversation(robot, provider, "sleepy" in expressions)
                 log.info("conversation started (%s)", settings.provider)
             elif kind == "text" and conversation is not None:
                 log.info("robot text: %s", event.get("text", ""))
                 await conversation.provider.send_text(event.get("text", ""))
+            elif kind == "result" and event.get("id") == AUTO_SLEEP_ID:
+                log.info("auto sleep result: %s", event.get("result"))
             elif kind == "result" and conversation is not None:
                 log.info("tool result: %s", event.get("result"))
                 await conversation.provider.send_tool_result(event["id"], event.get("result", {}))

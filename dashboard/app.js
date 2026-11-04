@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.7.0";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.7.1";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -261,6 +261,7 @@ function onJson(tag, d) {
   else if (tag === "ota") onOta(d);
   else if (tag === "name") renderName(d);
   else if (tag === "profile") renderProfile(d);
+  else if (tag === "sleep") renderSleep(d, true);
   else if (tag === "vision") event(d.error ? "Vision address: " + d.error : "Vision address sent: " + (d.main_ip || "cleared (mDNS)"));
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
@@ -291,6 +292,7 @@ function renderStatus(d) {
   pill("pVision", d.vision ? (d.vision_link !== "uart" ? "warn" : "ok") : "bad", d.vision ? "online" + visionVia() + vv : "offline");
   if (d.setup) pill("pWifi", "warn", "EVE-Setup page open");
   renderToggles(d.toggles || {});
+  renderSleep(d.sleep, false);
   if (d.name && document.activeElement !== $("rName")) $("rName").value = d.name;
   $("backendNow").innerHTML = d.backend_addr
     ? `In use: <b>${esc(d.backend_addr)}</b> ${d.backend ? '<span class="badge ok">connected</span>' : '<span class="badge">connecting</span>'}`
@@ -345,6 +347,32 @@ $("btnSay").onclick = async () => {
 $("sayText").onkeydown = (e) => { if (e.key === "Enter") $("btnSay").click(); };
 
 // ---------------------------------------------------------------- control page
+// Sleep (Main 0.8.6+): "#sleep" answers "@sleep {asleep, timeout_min, idle_s, voice_wake, voice_rms, voice_ms}",
+// also inside @status as "sleep". Fields being edited are not overwritten by the 3 s status refresh.
+function renderSleep(s, answer) {
+  if (!s) { $("slState").textContent = "Main < 0.8.6"; return; }
+  const idle = s.timeout_min ? `, idle ${Math.floor(s.idle_s / 60)}:${String(s.idle_s % 60).padStart(2, "0")} dari ${s.timeout_min} menit` : "";
+  $("slState").textContent = s.asleep ? "tidur" : "bangun" + idle;
+  $("slState").className = "badge" + (s.asleep ? "" : " ok");
+  const set = (id, v) => { if (document.activeElement !== $(id) && (answer || !$(id).dataset.edited)) $(id).value = v; };
+  set("slMin", s.timeout_min); set("slRms", s.voice_rms); set("slMs", s.voice_ms);
+  if (answer || !$("slVoice").dataset.edited) $("slVoice").checked = !!s.voice_wake;
+  if (answer) {
+    ["slMin", "slRms", "slMs", "slVoice"].forEach((id) => delete $(id).dataset.edited);
+    if (s.error) $("slInfo").textContent = "Error: " + s.error;
+  }
+}
+["slMin", "slRms", "slMs", "slVoice"].forEach((id) => ($(id).oninput = () => ($(id).dataset.edited = "1")));
+$("btnSleepSave").onclick = () => {
+  const num = (id) => parseInt($(id).value, 10);
+  const msg = { voice_wake: $("slVoice").checked };
+  if (!isNaN(num("slMin"))) msg.timeout_min = Math.max(0, num("slMin"));
+  if (!isNaN(num("slRms"))) msg.voice_rms = num("slRms");
+  if (!isNaN(num("slMs"))) msg.voice_ms = num("slMs");
+  send("#sleep " + JSON.stringify(msg));
+};
+$("btnSleepNow").onclick = () => send("#sleep now");
+$("btnSleepWake").onclick = () => send("#sleep wake");
 document.querySelectorAll("[data-cmd]").forEach((b) => (b.onclick = () => send(b.dataset.cmd)));
 document.querySelectorAll("[data-vision]").forEach((b) => (b.onclick = () => send(b.dataset.vision)));
 // "#vision ip [addr|clear]" (Main 0.8.1+): Main forwards it to Vision over the link in use.

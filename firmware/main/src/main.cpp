@@ -8,7 +8,7 @@
 // u = Vision link status and face events on/off, w = LED ring test, a line starting with { = command to Vision,
 // n = WiFi setup page (also touch pad 2 held for 5 s), g = head follows the face on/off,
 // e = greet known faces by name on/off, m = head servo test,
-// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend, #name, #profile),
+// a line starting with # = web dashboard command (#status, #sensors, #scan, #net, #wifi, #backend, #name, #profile, #sleep),
 // answered with one JSON line starting with @ (see runDashboardCommand),
 // any longer line = say something to EVE in writing (starts a conversation if needed).
 // Each command is a single letter followed by Enter.
@@ -40,7 +40,7 @@ int requestedExpression = -1;      // set by the set_expression tool, drawn by l
 uint32_t requestedHoldMs = 0;      // how long to hold it (set_expression "seconds", default 6 s)
 uint32_t expressionHoldUntil = 0;  // the code-drawn eyes stay hidden until then
 constexpr uint32_t kExpressionHoldMs = 6000;
-constexpr uint32_t kMaxExpressionHoldMs = 600000;  // 10 min, e.g. sleepy when told to sleep
+constexpr uint32_t kMaxExpressionHoldMs = 600000;  // 10 min (sleeping is the sleep tool, not a hold)
 #if defined(EVE_DISPLAY_OLED)
 int heldExpression = 0;     // the set_expression one, shown while expressionHoldUntil is set
 int activeExpression = -1;  // the one being animated; -1 = the code-drawn idle eyes
@@ -50,11 +50,26 @@ bool expressionDemo = false;  // idle: show every expression in turn (serial key
 constexpr uint32_t kDemoHoldMs = 3200;  // two loops of the animation
 #endif
 #endif
-// Asleep (the model's sleep tool): sleeping face, no listening, no greeting; only touch pad 1 wakes her.
+// Asleep (the model's sleep tool, the idle timeout or #sleep now): sleeping face, no listening, no greeting,
+// no time limit. Wakes on touch pad 1 (or key c), a typed message (dashboard chat), or sustained voice.
 bool asleep = false;
 uint32_t asleepSinceMs = 0;
 bool spokeSinceAsleep = false;  // the good-night reply has started playing
 constexpr uint32_t kSleepReplyWaitMs = 8000;  // stop listening by then even if no reply came
+// Idle sleep: no conversation, touch, face from Vision or typed message for sleepTimeoutMin minutes. 0 = never.
+// Kept in flash (NVS "eve"), set with #sleep (dashboard Control page).
+uint16_t sleepTimeoutMin = 5;
+constexpr uint16_t kMaxSleepTimeoutMin = 720;
+uint32_t lastActivityMs = 0;
+// Voice wake while asleep (no wake word engine): mic loudness per 20 ms block above voiceWakeRms, summed
+// over about voiceWakeMs of sound (quiet blocks count down at half speed, so pauses between syllables are
+// fine and a clap or a door is too short). A quiet room measured rms 150-300 (2026-11-03).
+bool voiceWake = true;
+uint16_t voiceWakeRms = 1000;
+uint16_t voiceWakeMs = 400;
+constexpr uint32_t kVoiceWakeQuietMs = 1500;  // after the conversation ends, so the reply's tail is not heard
+uint32_t wakeListenFromMs = 0;  // 0 = not listening
+int voicedMs = 0;
 // Head limits for the model's move_head calls, inside the servo driver's +-60 deg clamp.
 constexpr float kYawLimitDeg = 45;
 constexpr float kPitchLimitDeg = 25;
@@ -1011,8 +1026,102 @@ void runVisionIpCommand(String arg) {
   Console.printf("@vision {\"main_ip\":\"%s\"}\n", arg.c_str());
 }
 
+// --- Sleep: idle timeout, wake sources (touch, typed message, voice), settings in NVS "eve". ---
+const char* const kTouchWakeNote = "(The person just woke you up by touching you. Say a short, sleepy good morning.)";
+const char* const kVoiceWakeNote =
+    "(The person just woke you up by calling you. Say a short, sleepy good morning, then listen to them.)";
+
+void noteActivity() { lastActivityMs = millis(); }
+
+void fallAsleep(const char* why) {
+  asleep = true;
+  asleepSinceMs = millis();
+  spokeSinceAsleep = false;
+  wakeListenFromMs = 0;
+  Console.printf("asleep (%s): touch pad 1, a typed message or calling EVE wakes her\n", why);
+}
+
+// note: what EVE is told (starts a conversation), or nullptr when the caller sends its own text.
+void wakeUp(const char* how, const char* note) {
+  asleep = false;
+  wakeListenFromMs = 0;
+  noteActivity();
+  Console.printf("woken up by %s\n", how);
+  if (note) backend::sendText(note);
+}
+
+// Called every loop while asleep with no conversation (the mic is free then); reads 20 ms of mic audio.
+void listenForWake(uint32_t now) {
+  if (wakeListenFromMs == 0) {
+    wakeListenFromMs = now + kVoiceWakeQuietMs;
+    voicedMs = 0;
+  }
+  if (now < wakeListenFromMs) return;
+  int16_t block[AUDIO_RATE / 50];  // 20 ms
+  const size_t got = audio::read(block, AUDIO_RATE / 50);
+  if (got == 0) return;
+  float sum = 0;
+  for (size_t i = 0; i < got; i++) sum += float(block[i]) * block[i];
+  voicedMs = sqrtf(sum / got) > voiceWakeRms ? voicedMs + 20 : max(0, voicedMs - 10);
+  if (voicedMs >= voiceWakeMs) wakeUp("voice", kVoiceWakeNote);
+}
+
+void loadSleepSettings() {
+  Preferences prefs;
+  if (prefs.begin("eve", true)) {  // read-only; fails when nothing was ever saved
+    sleepTimeoutMin = min<uint16_t>(prefs.getUShort("sleep_min", sleepTimeoutMin), kMaxSleepTimeoutMin);
+    voiceWake = prefs.getBool("vw_on", voiceWake);
+    voiceWakeRms = prefs.getUShort("vw_rms", voiceWakeRms);
+    voiceWakeMs = prefs.getUShort("vw_ms", voiceWakeMs);
+    prefs.end();
+  }
+}
+
+void fillSleepStatus(JsonObject o) {
+  o["asleep"] = asleep;
+  o["timeout_min"] = sleepTimeoutMin;
+  o["idle_s"] = (millis() - lastActivityMs) / 1000;
+  o["voice_wake"] = voiceWake;
+  o["voice_rms"] = voiceWakeRms;
+  o["voice_ms"] = voiceWakeMs;
+}
+
+// "#sleep" shows the settings, "#sleep {timeout_min, voice_wake, voice_rms, voice_ms}" changes and saves the
+// ones given, "#sleep now" puts EVE to sleep, "#sleep wake" wakes her (as touch pad 1). Answer: @sleep {...}.
+void runSleepCommand(String arg) {
+  arg.trim();
+  if (arg == "now") {
+    if (backend::inConversation()) backend::toggleConversation();
+    fallAsleep("dashboard");
+  } else if (arg == "wake") {
+    if (asleep) wakeUp("dashboard", kTouchWakeNote);
+    noteActivity();
+  } else if (!arg.isEmpty()) {
+    JsonDocument in;
+    if (deserializeJson(in, arg)) {
+      Console.println("@sleep {\"error\":\"bad JSON\"}");
+      return;
+    }
+    if (!in["timeout_min"].isNull()) sleepTimeoutMin = constrain(in["timeout_min"].as<int>(), 0, (int)kMaxSleepTimeoutMin);
+    if (!in["voice_wake"].isNull()) voiceWake = in["voice_wake"].as<bool>();
+    if (!in["voice_rms"].isNull()) voiceWakeRms = constrain(in["voice_rms"].as<int>(), 200, 20000);
+    if (!in["voice_ms"].isNull()) voiceWakeMs = constrain(in["voice_ms"].as<int>(), 100, 3000);
+    Preferences prefs;
+    prefs.begin("eve", false);
+    prefs.putUShort("sleep_min", sleepTimeoutMin);
+    prefs.putBool("vw_on", voiceWake);
+    prefs.putUShort("vw_rms", voiceWakeRms);
+    prefs.putUShort("vw_ms", voiceWakeMs);
+    prefs.end();
+    noteActivity();  // a new timeout counts from now
+  }
+  JsonDocument doc;
+  fillSleepStatus(doc.to<JsonObject>());
+  printJsonLine("@sleep ", doc);
+}
+
 // Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
-// "#profile", "#vision ip", plus the network commands above. Each answer is one line: "@tag " + JSON.
+// "#profile", "#vision ip", "#sleep", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
@@ -1043,6 +1152,7 @@ void runDashboardCommand(String cmd) {
     toggles["u"] = vision::verbose;
     toggles["g"] = followFace;
     toggles["e"] = greetFaces;
+    fillSleepStatus(doc["sleep"].to<JsonObject>());
     printJsonLine("@status ", doc);
   } else if (cmd == "sensors") {
     JsonDocument args;
@@ -1089,6 +1199,8 @@ void runDashboardCommand(String cmd) {
     runProfileCommand(cmd.substring(7));
   } else if (cmd == "vision ip" || cmd.startsWith("vision ip ")) {
     runVisionIpCommand(cmd.substring(9));
+  } else if (cmd == "sleep" || cmd.startsWith("sleep ")) {
+    runSleepCommand(cmd.substring(5));
   } else {
     Console.printf("@error {\"unknown\":\"#%s\"}\n", cmd.c_str());
   }
@@ -1112,6 +1224,9 @@ void printHelp() {
   Console.println("  #name [new name]  show or change the robot's name (up to 24 characters; also by voice)");
   Console.println("  #profile | #profile clear | #profile set <field> <value>  user profile, kept on the backend PC only");
   Console.println("     fields: name, age, health_notes, mood (cheerful gloomy anxious tired neutral other), mood_note");
+  Console.println("  #sleep | #sleep now | #sleep wake | #sleep {\"timeout_min\":5,\"voice_wake\":true,\"voice_rms\":1000,\"voice_ms\":400}");
+  Console.printf("     idle sleep after %u min (0 = never), voice wake %s; now %s\n", sleepTimeoutMin, onOff(voiceWake),
+                asleep ? "asleep" : "awake");
   Console.printf("  g  head follows the face Vision sees (%s)\n", onOff(followFace));
   Console.printf("  e  greet known faces by name (%s)\n", onOff(greetFaces));
   Console.println("  t speaker test (3 beeps), l mic level, r record and play back (not during a conversation)");
@@ -1149,7 +1264,14 @@ void runCommand(char key) {
       Console.printf("expression demo: %s\n", expressionDemo ? "on" : "off");
       return;
 #endif
-    case 'c': backend::toggleConversation(); return;
+    case 'c':  // like touch pad 1
+      noteActivity();
+      if (asleep) {
+        wakeUp("key c", kTouchWakeNote);
+      } else {
+        backend::toggleConversation();
+      }
+      return;
     case 'd': displayTest(); break;
     case 's': sensorReport = !sensorReport; return;
     case 'f': frameReport = !frameReport; return;
@@ -1190,7 +1312,13 @@ void handleLine(String line) {
   } else if (line.length() == 1) {
     runCommand(line[0]);
   } else if (line.length() > 1) {
-    backend::sendText(line.c_str());
+    noteActivity();
+    if (asleep) {
+      wakeUp("a typed message", nullptr);
+      backend::sendText(("(This typed message just woke you up; you are awake now.) " + line).c_str());
+    } else {
+      backend::sendText(line.c_str());
+    }
   }
 }
 
@@ -1254,11 +1382,9 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["color"] = current;
     result["brightness"] = brightness;
   } else if (strcmp(name, "sleep") == 0) {
-    asleep = true;
-    asleepSinceMs = millis();
-    spokeSinceAsleep = false;
+    fallAsleep("sleep tool");
     result["ok"] = true;
-    result["note"] = "you fall asleep once your reply ends; only a touch on your touch pad wakes you";
+    result["note"] = "you fall asleep once your reply ends; a touch, a typed message or calling you wakes you";
 #if defined(EVE_BOARD_S3) || defined(EVE_BOARD_C5)
   } else if (strcmp(name, "set_expression") == 0) {
     const int index = expressions.find(args["name"] | "");
@@ -1278,6 +1404,7 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
 
 // Called for every face event from Vision (about every 200 ms while a face is in view).
 void onFace(const vision::Face& face) {
+  noteActivity();  // any face, known or not; while asleep it does not wake her
   if (followFace) {
     // x = 0 is the image's left edge, taken to be the robot's left; negative yaw turns the head left.
     // Not yet checked on the real head: if the head turns away from the face, flip the sign here.
@@ -1347,6 +1474,7 @@ void setup() {
   leds::fill(0, 0, 0);  // rings can power up lit
   vision::begin();
   loadName();
+  loadSleepSettings();
   backend::begin(runTool, describeRobot, onBackendMessage);
   // Loop watchdog: loop() stuck for 15 s (longest normal step: the 11 s display test) restarts the board;
   // #status then shows reset_reason 5-7. The LCD bench tests switch it off for their long holds.
@@ -1368,10 +1496,9 @@ void loop() {
   if (vision::faceIsNew()) onFace(vision::face());
   const bool touch1 = digitalRead(PIN_TOUCH_1) == HIGH;
   if (touch1 && !touch1Was) {
+    noteActivity();
     if (asleep) {
-      asleep = false;
-      Console.println("woken up by touch");
-      backend::sendText("(The person just woke you up by touching you. Say a short, sleepy good morning.)");
+      wakeUp("touch", kTouchWakeNote);
     } else {
       backend::toggleConversation();
     }
@@ -1384,8 +1511,17 @@ void loop() {
       spokeSinceAsleep = true;
     } else if (spokeSinceAsleep || now - asleepSinceMs > kSleepReplyWaitMs) {
       backend::toggleConversation();
-      Console.println("asleep: touch pad 1 wakes EVE");
+      Console.println("asleep: touch pad 1, a typed message or calling EVE wakes her");
     }
+  }
+  if (backend::inConversation()) noteActivity();
+  if (!asleep && sleepTimeoutMin > 0 && !ota::active() && now - lastActivityMs > sleepTimeoutMin * 60000UL) {
+    fallAsleep("idle");
+  }
+  if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
+    listenForWake(now);
+  } else {
+    wakeListenFromMs = 0;
   }
   if (PIN_TOUCH_2 >= 0 && digitalRead(PIN_TOUCH_2) == HIGH) {
     if (touch2SinceMs == 0) touch2SinceMs = now;

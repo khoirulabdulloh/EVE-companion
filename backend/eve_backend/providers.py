@@ -75,9 +75,11 @@ def robot_tools(expressions: list[str]) -> list[dict]:
         tools.append({
             "type": "function",
             "name": "sleep",
-            "description": "Go to sleep, when the person tells you to sleep or take a nap. Your screen shows "
-                           "a sleeping face and you stop listening once your reply ends; only a touch on your "
-                           "touch pad wakes you. Say good night in a few words.",
+            "description": "Go to sleep. Call it every time the person tells you to sleep, rest or take a "
+                           "nap, or says good night: saying good night alone does not put you to sleep, and "
+                           "set_expression 'sleepy' is only a look, not sleep. Your screen shows a sleeping face "
+                           "and you stop listening once your reply ends, until a touch on your touch pad, a typed "
+                           "message or the person calling you wakes you. Say good night in a few words.",
             "parameters": {"type": "object", "properties": {}},
         })
     if expressions:

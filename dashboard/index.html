@@ -179,6 +179,14 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
         <div class="card"><h2>Behaviour <small>toggles reset on reboot</small></h2>
           <div id="toggles"></div>
         </div>
+        <div class="card" lang="id"><h2>Sleep <small>disimpan di EVE Main (#sleep)</small><span class="sp"></span><span class="badge" id="slState">–</span></h2>
+          <div class="row"><label class="f" style="flex:1">Sleep timeout (menit)<input type="number" id="slMin" min="0" max="720" step="1" placeholder="5"></label>
+            <label class="f" style="flex:1">Voice wake: level (rms)<input type="number" id="slRms" min="200" max="20000" step="50" placeholder="1000"></label>
+            <label class="f" style="flex:1">Durasi suara (ms)<input type="number" id="slMs" min="100" max="3000" step="50" placeholder="400"></label></div>
+          <div class="toggle" style="margin-top:8px"><span>Bangun saat dipanggil (voice wake)</span><label class="switch"><input type="checkbox" id="slVoice"><span></span></label></div>
+          <div class="row" style="margin-top:10px"><button class="btn primary" id="btnSleepSave">Simpan</button><button class="btn" id="btnSleepNow">Tidur sekarang</button><button class="btn" id="btnSleepWake">Bangunkan</button></div>
+          <div class="note small" style="margin-top:10px" id="slInfo">0 = tidak pernah tidur sendiri. Bangun lewat touch pad 1, pesan chat dari dashboard, atau suara keras yang bertahan (sekitar 0,4 detik). Ruangan sepi: rms 150–300; naikkan level jika EVE terbangun oleh suara lain.</div>
+        </div>
         <div class="card"><h2>Actions</h2>
           <div class="row" style="margin-bottom:10px"><button class="btn primary" data-cmd="c">Start / end conversation</button></div>
           <div class="row"><button class="btn" data-cmd="r">Record + play</button><button class="btn" data-cmd="w">LED chase</button><button class="btn" data-cmd="h">Help</button></div>
