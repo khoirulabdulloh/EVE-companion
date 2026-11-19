@@ -22,6 +22,7 @@
 #include "audio.h"
 #include "backend.h"
 #include "console.h"
+#include "display_link.h"
 #include "eyes.h"
 #include "leds.h"
 #include "netcfg.h"
@@ -1083,6 +1084,23 @@ void updateMoodLights(uint32_t now) {
   leds::set(moodBrightness > 0, m.color >> 16, (m.color >> 8) & 0xFF, m.color & 0xFF, pct);
 }
 
+// Display board (LCD on the ESP32-WROOM): the same face as the mood lights; while EVE speaks, TALK:1 moves the
+// mouth of the current face.
+void updateDisplay(uint32_t now) {
+  const char* face = currentMood();
+  if (strcmp(face, "talking") == 0) face = "neutral";
+  display::update(now, face, asleep, !asleep && backend::inConversation() && backend::isSpeaking());
+}
+
+// "#lcd" shows the link, "#lcd <line>" sends one protocol line (FACE:happy, TEXT:hello, SLEEP, ...; see
+// firmware/display/src/protocol.h). Automatic updates then pause for 10 s.
+void runLcdCommand(String arg) {
+  arg.trim();
+  if (!arg.isEmpty()) display::sendLine(arg.c_str());
+  Console.printf("@lcd {\"pin\":%d,\"ready\":%s,\"lines\":%lu}\n", PIN_DISPLAY_TX, display::ready() ? "true" : "false",
+                (unsigned long)display::linesSent());
+}
+
 void fillMoodStatus(JsonObject o) {
   o["on"] = moodLights;
   o["manual"] = lightsManual;
@@ -1306,6 +1324,8 @@ void runDashboardCommand(String cmd) {
     runSleepCommand(cmd.substring(5));
   } else if (cmd == "mood" || cmd.startsWith("mood ")) {
     runMoodCommand(cmd.substring(4));
+  } else if (cmd == "lcd" || cmd.startsWith("lcd ")) {
+    runLcdCommand(cmd.substring(3));
   } else if (cmd == "volume" || cmd.startsWith("volume ")) {
     String arg = cmd.substring(6);
     arg.trim();
@@ -1603,6 +1623,7 @@ void setup() {
   pinMode(PIN_TOUCH_1, INPUT);  // TTP223, active high
   if (PIN_TOUCH_2 >= 0) pinMode(PIN_TOUCH_2, INPUT);
   leds::fill(0, 0, 0);  // rings can power up lit
+  display::begin();
   vision::begin();
   loadName();
   loadSleepSettings();
@@ -1652,6 +1673,7 @@ void loop() {
     fallAsleep("idle");
   }
   updateMoodLights(now);
+  updateDisplay(now);
   if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
     listenForWake(now);
   } else {

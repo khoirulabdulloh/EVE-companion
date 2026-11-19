@@ -28,6 +28,14 @@ constexpr int PIN_LED_DATA = 27;  // also drives the onboard RGB LED
 constexpr int PIN_SERVO_OE = 4;
 constexpr int PIN_VISION_RX = 5;
 constexpr int PIN_VISION_TX = 25;
+// Display board (ESP32-WROOM + 2inch ST7789V LCD, firmware/display): one transmit-only wire to its RX2
+// (GPIO16) plus GND, generated with RMT (display_link.cpp). GPIO8 was the old LCD CS, so the eve_c5_lcd build
+// keeps it for the LCD and has no display link.
+#if defined(EVE_DISPLAY_OLED)
+constexpr int PIN_DISPLAY_TX = 8;
+#else
+constexpr int PIN_DISPLAY_TX = -1;
+#endif
 
 #elif defined(EVE_BOARD_S3)  // Variant A: ESP32-S3 N16R8
 constexpr int PIN_I2C_SDA = 8;
@@ -51,6 +59,7 @@ constexpr int PIN_LED_DATA = 47;
 constexpr int PIN_SERVO_OE = 38;
 constexpr int PIN_VISION_RX = 40;
 constexpr int PIN_VISION_TX = 41;
+constexpr int PIN_DISPLAY_TX = -1;
 
 #elif defined(EVE_BOARD_ESP32)  // Variant B: classic ESP32-WROOM-32
 constexpr int PIN_I2C_SDA = 21;
@@ -74,6 +83,7 @@ constexpr int PIN_LED_DATA = 32;
 constexpr int PIN_SERVO_OE = 19;
 constexpr int PIN_VISION_RX = 16;
 constexpr int PIN_VISION_TX = 17;
+constexpr int PIN_DISPLAY_TX = -1;
 
 #else
 #error "Select a board environment: eve_c5, eve_s3 or eve_esp32"
