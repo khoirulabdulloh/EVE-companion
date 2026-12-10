@@ -1066,6 +1066,25 @@ const char* currentMood() {
   return "neutral";
 }
 
+// Ready light: the first time after power-up that WiFi and the backend are both connected, the rings glow
+// green for kReadyLightMs, so it is easy to see that EVE is ready to talk. Returns true while it shows.
+constexpr uint32_t kReadyLightMs = 5000;
+bool updateReadyLight(uint32_t now) {
+  static bool shown = false;
+  static uint32_t untilMs = 0;
+  if (!shown && backend::isConnected()) {
+    shown = true;
+    untilMs = now + kReadyLightMs;
+    leds::set(true, 0, 255, 0, 40);
+    Console.println("ready: WiFi and backend connected (LED rings green)");
+  }
+  if (untilMs == 0) return false;
+  if (static_cast<int32_t>(now - untilMs) < 0) return true;
+  untilMs = 0;
+  if (!moodLights || lightsManual) leds::set(false, 0, 0, 0, 0);  // mood lights repaint by themselves
+  return false;
+}
+
 // Every loop; writes the rings at most every 40 ms, and only on a change (or once a second, after a test).
 void updateMoodLights(uint32_t now) {
   static uint32_t nextMs = 0, lastWriteMs = 0;
@@ -1672,7 +1691,7 @@ void loop() {
   if (!asleep && sleepTimeoutMin > 0 && !ota::active() && millis() - lastActivityMs > sleepTimeoutMin * 60000UL) {
     fallAsleep("idle");
   }
-  updateMoodLights(now);
+  if (!updateReadyLight(now)) updateMoodLights(now);
   updateDisplay(now);
   if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
     listenForWake(now);
