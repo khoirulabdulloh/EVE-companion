@@ -75,6 +75,7 @@ int voicedMs = 0;
 // with "auto" (or #mood {"on":true}); #mood {"on","brightness"} is kept in flash (NVS "eve").
 bool moodLights = true;
 bool lightsManual = false;  // set_lights is in charge
+bool readyLight = false;    // the green ready light owns the rings (see updateReadyLight)
 uint8_t moodBrightness = 30;  // percent
 // Speaker volume (audio::setVolume), 0..100 %, default 100 = loudest; NVS "eve"/"volume", #volume, set_volume.
 constexpr int kVolumeStep = 15;
@@ -1066,23 +1067,18 @@ const char* currentMood() {
   return "neutral";
 }
 
-// Ready light: the first time after power-up that WiFi and the backend are both connected, the rings glow
-// green for kReadyLightMs, so it is easy to see that EVE is ready to talk. Returns true while it shows.
-constexpr uint32_t kReadyLightMs = 5000;
-bool updateReadyLight(uint32_t now) {
+// Ready light: the first time after power-up that WiFi and the backend are both connected, the rings turn
+// green and stay green, so it is easy to see that EVE is ready to talk. A set_lights call (asked for in a
+// conversation) or a "#mood" change takes the rings over again. Returns true while the ready light owns them.
+bool updateReadyLight() {
   static bool shown = false;
-  static uint32_t untilMs = 0;
   if (!shown && backend::isConnected()) {
     shown = true;
-    untilMs = now + kReadyLightMs;
+    readyLight = true;
     leds::set(true, 0, 255, 0, 40);
-    Console.println("ready: WiFi and backend connected (LED rings green)");
+    Console.println("ready: WiFi and backend connected (LED rings green until set_lights or #mood)");
   }
-  if (untilMs == 0) return false;
-  if (static_cast<int32_t>(now - untilMs) < 0) return true;
-  untilMs = 0;
-  if (!moodLights || lightsManual) leds::set(false, 0, 0, 0, 0);  // mood lights repaint by themselves
-  return false;
+  return readyLight;
 }
 
 // Every loop; writes the rings at most every 40 ms, and only on a change (or once a second, after a test).
@@ -1137,6 +1133,7 @@ void runMoodCommand(String arg) {
       return;
     }
     if (!in["on"].isNull()) {
+      readyLight = false;
       moodLights = in["on"].as<bool>();
       if (moodLights) lightsManual = false;
       if (!moodLights) leds::set(false, 0, 0, 0, 0);
@@ -1518,6 +1515,7 @@ void runTool(const char* name, JsonObjectConst args, JsonObject result) {
     result["yaw_deg"] = yaw;
     result["pitch_deg"] = pitch;
   } else if (strcmp(name, "set_lights") == 0) {
+    readyLight = false;
     // Arguments left out keep the current setting. Default when first turned on: warm white, 50 %.
     // Takes the rings over from the mood lights until a call with "auto": true.
     if (args["auto"] | false) {
@@ -1691,7 +1689,7 @@ void loop() {
   if (!asleep && sleepTimeoutMin > 0 && !ota::active() && millis() - lastActivityMs > sleepTimeoutMin * 60000UL) {
     fallAsleep("idle");
   }
-  if (!updateReadyLight(now)) updateMoodLights(now);
+  if (!updateReadyLight()) updateMoodLights(now);
   updateDisplay(now);
   if (asleep && voiceWake && !backend::inConversation() && !ota::active()) {
     listenForWake(now);
