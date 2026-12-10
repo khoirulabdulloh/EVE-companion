@@ -14,7 +14,7 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 |---|---|---|---|
 | D1 | Two ESP32 boards (Main + Vision) instead of Raspberry Pi + ESP32 | Lower cost/power, instant boot, product-like | Face recognition accuracy is unacceptable → add Pi for vision only |
 | D2 | OpenAI Realtime API as first LLM provider | Lowest latency (speech-to-speech) | Cost, quality, or latency issues; keep provider swappable |
-| D3 | Python backend bridges robot ↔ OpenAI | API key stays off the device; owns persona and memory | — |
+| D3 | Python backend bridges robot ↔ OpenAI | API key stays off the device; owns persona and memory | Amended by D15 (direct mode without the backend) |
 | D4 | Language: English only | Scope control | Demand for other languages |
 | D5 | Wake word on-device (ESP-SR) | Avoids streaming audio continuously | Wake-word quality is poor |
 | D6 | PlatformIO + Arduino framework | Fastest path to a working prototype | Hit a hard limit needing ESP-IDF |
@@ -26,6 +26,7 @@ Non-goals (for now): wheels/mobility, smart-home integration, fully offline conv
 | D12 | Expression faces are user-supplied 320x240 RGB565 images (max 10 expressions x 5 frames, ~7.7 MB), stored raw in a custom flash partition on the Main board (16 MB flash). Code-drawn eyes remain for look-at/blink | No SD card needed; mmap reads avoid a filesystem | Classic ESP32 (4 MB) cannot hold them raw: use compression, a 16 MB module, or SD |
 | D13 | Vision firmware on ESP-IDF (Main stays Arduino); recognition on-device with esp-dl; optional preview (WiFi MJPEG + USB webcam) off by default | esp-dl face models and the UVC webcam component exist only for ESP-IDF; Arduino-ESP32 3.x dropped face recognition. Approved by the user 2026-10-19 | Accuracy too low, or ESP-IDF slows development too much |
 | D14 | Main board is the Waveshare ESP32-C5-WIFI6-KIT (N16R8: single-core RISC-V 240 MHz, 16 MB flash, 8 MB PSRAM, dual-band WiFi 6). Replaces the ESP32-S3 DevKitC-1. Vision stays ESP32-S3. User decision 2026-10-21 | The user's chosen board | Single core cannot keep audio, WiFi and 30 fps eyes smooth, or the lack of spare GPIOs blocks a feature |
+| D15 | Direct mode on the Main board (firmware 0.9.0): with no backend connected and an OpenAI key saved on the robot (`#openai`, dashboard over USB), a conversation goes straight to the OpenAI Realtime API over TLS (certificate checked). Persona and robot tools are in the firmware; no per-person memory or health knowledge file in this mode. Amends D3: the backend stays the first choice, the key may also live in the robot's NVS. User decision 2026-12-10 | EVE should talk without the backend PC running | The key leaks (use a robot-only key with a hard spend limit), or the single-core C5 cannot keep TLS audio smooth |
 
 ## Phase 1 — Eyes + voice conversation
 

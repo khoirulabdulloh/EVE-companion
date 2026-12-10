@@ -17,6 +17,18 @@ Set `EVE_PROVIDER=echo` to test the audio path without a key: every 3 s of robot
 
 The laptop firewall must allow inbound TCP on `EVE_BACKEND_PORT` (8765) from the robot's network, and mDNS (UDP 5353). The backend announces itself on the network with mDNS (service `_eve._tcp`, needs the `zeroconf` package from requirements.txt), and the Main board finds it by itself, so no IP address has to be typed when the PC or the network changes. It announces only the address of the adapter with the default route (not Hyper-V, WSL or VPN adapters), checks it every 10 s and announces again when the PC joins another network, so the backend need not be restarted. Once the Main board has connected through mDNS it keeps that address as its saved one. Where mDNS is blocked (some office and campus networks), the Main board uses its saved backend address instead: set it from the web dashboard ("Use this PC") or the setup page, or `BACKEND_HOST` in `firmware/main/src/secrets.h` until something is saved.
 
+## Direct mode (Main 0.9.0+, no backend)
+
+When no backend is connected, the Main board can talk to the OpenAI Realtime API by itself (PLAN.md D15). Save a key on the robot from the dashboard (WiFi page, "OpenAI direct mode", USB only) or over USB serial:
+
+```
+#openai {"key":"sk-...","model":"gpt-realtime-mini"}
+#openai                       shows {key_set, key_end, model, mode}; never the key
+#openai {"key":""}            direct mode off
+```
+
+The key is stored in flash (NVS `oai`), not in code, and is only sent to `api.openai.com` after its certificate is checked (`firmware/main/src/openai_ca.h`). Anyone holding the board could read the flash, so use a key made for EVE alone with a hard monthly spend limit. In direct mode EVE has her persona (`firmware/main/src/direct_persona.h`), local time (UTC+4 by NTP) and the robot tools (lights, volume, head, sensors, faces, sleep), but no memory of people and no health knowledge file: those live in the backend. A backend that is connected always wins.
+
 ## WiFi setup page (Main board)
 
 The Main board keeps up to 5 WiFi networks and a fallback backend address in flash. It joins the strongest saved network in range, so each network is entered only once. The easiest way to add one is the web dashboard over USB (`dashboard/`, WiFi page: scan, pick, password, Save and connect); it also sends the network to the Vision board. The setup page below does the same without a cable. To open it, send `n` on the serial monitor or hold touch pad 2 for 5 s (the C5 Main board has no pad 2 since 2026-10-26). The page also opens by itself when nothing is saved, or when none of the saved networks comes up (15 s each). The robot then opens its own network `EVE-Setup` (password `eve-setup`, or `SETUP_AP_PASS` in `secrets.h`). Join it from a phone or laptop and open `http://192.168.4.1/` (most phones show the page by themselves). Fill in the WiFi name and password (the backend PC address is optional), then press Save; the robot adds the network, restarts and joins it.

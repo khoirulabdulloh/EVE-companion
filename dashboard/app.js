@@ -8,7 +8,7 @@ import { ESPLoader, Transport } from "./vendor/esptool-js-0.7.0.js";
 
 const $ = (id) => document.getElementById(id);
 const BAUD = 115200;
-const DASHBOARD_VERSION = "0.7.3";  // bump when the dashboard changes
+const DASHBOARD_VERSION = "0.8.0";  // bump when the dashboard changes
 $("dashVer").textContent = "Dashboard v" + DASHBOARD_VERSION;
 
 // ---------------------------------------------------------------- theme and navigation
@@ -25,7 +25,7 @@ for (const b of document.querySelectorAll("#nav button")) {
   b.onclick = () => {
     document.querySelectorAll("#nav button").forEach((x) => x.classList.toggle("on", x === b));
     document.querySelectorAll(".page").forEach((p) => p.classList.toggle("on", p.id === "page-" + b.dataset.page));
-    if (b.dataset.page === "wifi" && linked()) send("#net");
+    if (b.dataset.page === "wifi" && linked()) { send("#net"); send("#openai"); }
     if (b.dataset.page === "profile" && linked()) { send("#name"); send("#profile"); }
     if (b.dataset.page === "profile") { memLoad(); turnLoad(); }
     if ((b.dataset.page === "faces") !== faces.open) facesOpen(b.dataset.page === "faces");
@@ -265,6 +265,7 @@ function onJson(tag, d) {
   else if (tag === "sleep") renderSleep(d, true);
   else if (tag === "mood") renderMood(d);
   else if (tag === "volume") renderVolume(d.volume);
+  else if (tag === "openai") renderOpenai(d);
   else if (tag === "vision") event(d.error ? "Vision address: " + d.error : "Vision address sent: " + (d.main_ip || "cleared (mDNS)"));
   else if (tag === "error") event("EVE: unknown command " + JSON.stringify(d));
 }
@@ -677,6 +678,24 @@ $("btnJoin").onclick = async () => {
 $("jPass").onkeydown = (e) => { if (e.key === "Enter") $("btnJoin").click(); };
 $("btnNet").onclick = () => send("#net");
 $("btnSync").onclick = () => send("#wifi sync");
+// OpenAI direct mode (Main 0.9.0+): the key goes over USB serial only, and is masked in the serial log.
+function renderOpenai(d) {
+  if (d.error) { event("OpenAI settings: " + d.error); return; }
+  const mode = { backend: "using the backend now", direct: "ready: talks to OpenAI directly", none: "off" }[d.mode] || d.mode;
+  $("openaiNow").innerHTML = d.key_set
+    ? `Key saved (…${esc(d.key_end || "")}), model <b>${esc(d.model)}</b>: ${esc(mode)}`
+    : `No key saved: direct mode off. Model <b>${esc(d.model)}</b>`;
+  if (!$("oModel").value) $("oModel").value = d.model || "";
+}
+$("btnOpenai").onclick = () => send("#openai");
+$("btnOpenaiSave").onclick = async () => {
+  if (!serial.writer) { event("Connect EVE by USB to save the OpenAI key (it is not sent over WiFi)."); return; }
+  const key = $("oKey").value.trim();
+  const msg = { key };
+  if ($("oModel").value.trim()) msg.model = $("oModel").value.trim();
+  await send("#openai " + JSON.stringify(msg), "#openai " + JSON.stringify({ ...msg, key: key ? "…" + key.slice(-4) : "" }));
+  $("oKey").value = "";
+};
 $("btnBackendSave").onclick = () => {
   const port = parseInt($("bPort").value, 10) || 8765;
   send("#backend " + JSON.stringify({ host: $("bHost").value.trim(), port }));

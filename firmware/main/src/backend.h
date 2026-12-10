@@ -1,4 +1,5 @@
-// WiFi + WebSocket link to the Python backend: streams mic audio up and plays reply audio.
+// WiFi + WebSocket link to the Python backend: streams mic audio up and plays reply audio. Without a backend,
+// a saved OpenAI key lets conversations go straight to the OpenAI Realtime API (direct mode).
 // Protocol: backend/README.md. WiFi and backend address come from netcfg (setup page, or secrets.h
 // defaults); without them the setup page opens and the rest of the firmware runs as before.
 #pragma once
@@ -25,4 +26,10 @@ String address();                 // "host:port (mdns|saved)" in use; empty befo
 void findBackendAgain();          // look the backend up again now (after its saved address changed)
 void sendText(const char* text);  // typed message to EVE; starts a conversation if needed
 bool send(JsonDocument& msg);     // a JSON message to the backend; false when not connected
+// Direct mode (no backend): conversations go straight to OpenAI Realtime with the key saved by #openai.
+bool directReady();               // a key is saved and WiFi is up, so a conversation can start without the backend
+bool inDirect();                  // the conversation now running is in direct mode
+// "#openai" shows the settings, "#openai {key, model}" saves them (empty key = direct mode off).
+// Answer: @openai {key_set, key_end, model, mode}; never the key itself.
+void openaiCommand(String arg);
 }  // namespace backend

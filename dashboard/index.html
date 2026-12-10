@@ -268,6 +268,11 @@ tr.pick{cursor:pointer}tr.pick:hover td{background:var(--blue-soft)}
           <div class="small muted" style="margin:8px 0">The saved address is only used where mDNS is blocked (some office and campus WiFi).</div>
           <div class="grid g2"><label class="f">Saved backend address<input type="text" id="bHost" placeholder="empty = mDNS only"></label><label class="f">Port<input type="number" id="bPort" value="8765" min="1" max="65535"></label></div>
           <div class="row" style="margin-top:10px"><button class="btn sm primary" id="btnBackendSave">Save</button><button class="btn sm" id="btnBackendHere" hidden>Use this PC</button></div>
+          <h2 style="margin-top:20px">OpenAI direct mode <small>talk without the backend PC</small></h2>
+          <div class="small" id="openaiNow">–</div>
+          <div class="small muted" style="margin:8px 0">When no backend is connected, EVE talks to OpenAI by herself with this key (no memory of people in this mode). The key is stored on EVE, never shown again, and only sent over the USB cable. Use a key just for EVE with a hard monthly spend limit: anyone holding the board could read it.</div>
+          <div class="grid g2"><label class="f">OpenAI API key<input type="password" id="oKey" placeholder="sk-... (empty + Save = off)" autocomplete="off"></label><label class="f">Model<input type="text" id="oModel" placeholder="gpt-realtime-mini"></label></div>
+          <div class="row" style="margin-top:10px"><button class="btn sm primary" id="btnOpenaiSave">Save</button><button class="btn sm" id="btnOpenai">Refresh</button></div>
         </div>
       </div>
       <div class="card" style="margin-top:16px" lang="id"><h2>Langkah konek ke WiFi baru</h2>

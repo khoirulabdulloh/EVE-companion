@@ -1067,16 +1067,18 @@ const char* currentMood() {
   return "neutral";
 }
 
-// Ready light: the first time after power-up that WiFi and the backend are both connected, the rings turn
+// Ready light: the first time after power-up that WiFi and the backend are both connected (or WiFi is up and an
+// OpenAI key is saved for direct mode), the rings turn
 // green and stay green, so it is easy to see that EVE is ready to talk. A set_lights call (asked for in a
 // conversation) or a "#mood" change takes the rings over again. Returns true while the ready light owns them.
 bool updateReadyLight() {
   static bool shown = false;
-  if (!shown && backend::isConnected()) {
+  if (!shown && (backend::isConnected() || backend::directReady())) {
     shown = true;
     readyLight = true;
     leds::set(true, 0, 255, 0, 40);
-    Console.println("ready: WiFi and backend connected (LED rings green until set_lights or #mood)");
+    Console.printf("ready: WiFi and %s (LED rings green until set_lights or #mood)\n",
+                   backend::isConnected() ? "backend connected" : "OpenAI key saved, direct mode");
   }
   return readyLight;
 }
@@ -1256,7 +1258,7 @@ void runSleepCommand(String arg) {
 }
 
 // Commands from the web dashboard (dashboard/): "#status", "#sensors", "#scan", "#net", "#head", "#test", "#name",
-// "#profile", "#vision ip", "#sleep", "#mood", "#volume", plus the network commands above. Each answer is one line: "@tag " + JSON.
+// "#profile", "#vision ip", "#sleep", "#mood", "#volume", "#openai", plus the network commands above. Each answer is one line: "@tag " + JSON.
 void runDashboardCommand(String cmd) {
   cmd.trim();
   if (cmd == "status") {
@@ -1276,6 +1278,8 @@ void runDashboardCommand(String cmd) {
     doc["vision_sessions"] = vision::tcpSessions();
     doc["vision_last_drop"] = vision::lastDrop();
     doc["backend_addr"] = backend::address();
+    doc["direct"] = backend::directReady();
+    doc["direct_now"] = backend::inDirect();
     if (WiFi.status() == WL_CONNECTED) doc["ip"] = WiFi.localIP().toString();
     doc["wifi_clients"] = console::clients();
     doc["slot"] = ota::slot();
@@ -1340,6 +1344,8 @@ void runDashboardCommand(String cmd) {
     runSleepCommand(cmd.substring(5));
   } else if (cmd == "mood" || cmd.startsWith("mood ")) {
     runMoodCommand(cmd.substring(4));
+  } else if (cmd == "openai" || cmd.startsWith("openai ")) {
+    backend::openaiCommand(cmd.substring(6));
   } else if (cmd == "lcd" || cmd.startsWith("lcd ")) {
     runLcdCommand(cmd.substring(3));
   } else if (cmd == "volume" || cmd.startsWith("volume ")) {
@@ -1368,6 +1374,7 @@ void printHelp() {
   Console.println("  #status #sensors #scan #net #wifi add|remove|sync #backend #head  web dashboard commands (JSON answers start with @)");
   Console.println("  #test all|i2c|tof|power|imu|touch|wifi|backend|vision|mic|speaker|leds|display|servo  hardware test, one @test line each");
   Console.println("  #name [new name]  show or change the robot's name (up to 24 characters; also by voice)");
+  Console.println("  #openai | #openai {\"key\":\"sk-...\",\"model\":\"gpt-realtime-mini\"}  direct mode: talk to OpenAI without the backend (key \"\" = off)");
   Console.println("  #profile | #profile clear | #profile set <field> <value>  user profile, kept on the backend PC only");
   Console.println("     fields: name, age, health_notes, mood (cheerful gloomy anxious tired neutral other), mood_note");
   Console.println("  #sleep | #sleep now | #sleep wake | #sleep {\"timeout_min\":5,\"voice_wake\":true,\"voice_rms\":1000,\"voice_ms\":400}");

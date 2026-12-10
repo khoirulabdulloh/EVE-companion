@@ -19,7 +19,7 @@ EVE is a desktop social companion robot (prototype product). Two ESP32 boards (E
 
 - **Main board:** Waveshare ESP32-C5-WIFI6-KIT N16R8 (PLAN.md D14; replaced the ESP32-S3 DevKitC-1 on 2026-10-21). Owns display, audio (I2S), servos (via PCA9685), sensors, LEDs, emotion state machine, WiFi/WebSocket to backend.
 - **Vision board:** Freenove ESP32-S3-WROOM CAM (N16R8). Owns camera, face detection/recognition (ESP-WHO/ESP-DL). Sends compact events to Main over UART, e.g. `{"t":"face","id":"ahmed","conf":0.82,"x":0.4,"y":0.6}` (protocol in `firmware/vision/README.md`). No video leaves the board, except an optional preview (WiFi MJPEG and USB webcam) that is off by default and meant for setup and enrollment.
-- **Backend:** Python. Bridges Main ↔ OpenAI Realtime API over WebSocket, holds persona and per-person memory (SQLite). The OpenAI API key lives **only** in the backend `.env`.
+- **Backend:** Python. Bridges Main ↔ OpenAI Realtime API over WebSocket, holds persona and per-person memory (SQLite). The OpenAI API key lives in the backend `.env`; for direct mode (PLAN.md D15) a robot-only key may also be saved in the Main board's NVS with `#openai`, never in code or git.
 - **LLM provider:** OpenAI Realtime. Keep the provider behind an interface so it can be swapped (Gemini Live, Claude pipeline) via config. Model name is configuration, not hardcoded.
 - **Toolchain:** PlatformIO. Main uses the Arduino framework. Vision uses ESP-IDF, because the esp-dl face models and the USB webcam (UVC) component exist only for ESP-IDF (PLAN.md D13).
 
