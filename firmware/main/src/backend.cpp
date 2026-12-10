@@ -6,6 +6,7 @@ bool backend::verbose = false;
 
 #include <ArduinoJson.h>
 #include <Preferences.h>
+#include <esp_heap_caps.h>
 #include <WebSocketsClient.h>
 #include <WiFi.h>
 #include <freertos/stream_buffer.h>
@@ -113,6 +114,13 @@ const char kDirectTools[] = R"([
 
 void endConversation();
 
+// A buffer in PSRAM (internal RAM when there is none).
+uint8_t* psramBytes(size_t n) {
+  void* p = heap_caps_malloc(n, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  if (!p) p = malloc(n);
+  return static_cast<uint8_t*>(p);
+}
+
 void sendOai(JsonDocument& doc) {
   String json;
   serializeJson(doc, json);
@@ -206,11 +214,11 @@ void playDelta(const char* msg) {
   p++;
   const char* end = strchr(p, '"');
   if (!end) return;
-  static uint8_t pcm[3072];
+  static uint8_t* pcm = psramBytes(3072);
   while (p < end) {
     const size_t chars = min<size_t>(end - p, 4096);  // a multiple of 4
     size_t bytes = 0;
-    if (mbedtls_base64_decode(pcm, sizeof(pcm), &bytes, reinterpret_cast<const unsigned char*>(p), chars) != 0) return;
+    if (mbedtls_base64_decode(pcm, 3072, &bytes, reinterpret_cast<const unsigned char*>(p), chars) != 0) return;
     if (xStreamBufferSend(playBuffer, pcm, bytes, pdMS_TO_TICKS(3000)) < bytes) {
       Console.println("direct: playback buffer full, audio dropped");
     }
@@ -291,13 +299,14 @@ void directLoop() {
     return;
   }
   // Mic audio, 100 ms per message, base64 in JSON.
-  static uint8_t pcm[kDirectSendBytes];
-  static char json[64 + kDirectSendBytes * 4 / 3 + 8];
+  constexpr size_t kJsonBytes = 64 + kDirectSendBytes * 4 / 3 + 8;
+  static uint8_t* pcm = psramBytes(kDirectSendBytes);
+  static char* json = reinterpret_cast<char*>(psramBytes(kJsonBytes));
   while (xStreamBufferBytesAvailable(micBuffer) >= kDirectSendBytes) {
-    const size_t bytes = xStreamBufferReceive(micBuffer, pcm, sizeof(pcm), 0);
-    const int head = snprintf(json, sizeof(json), "{\"type\":\"input_audio_buffer.append\",\"audio\":\"");
+    const size_t bytes = xStreamBufferReceive(micBuffer, pcm, kDirectSendBytes, 0);
+    const int head = snprintf(json, kJsonBytes, "{\"type\":\"input_audio_buffer.append\",\"audio\":\"");
     size_t b64 = 0;
-    mbedtls_base64_encode(reinterpret_cast<unsigned char*>(json + head), sizeof(json) - head - 3, &b64, pcm, bytes);
+    mbedtls_base64_encode(reinterpret_cast<unsigned char*>(json + head), kJsonBytes - head - 3, &b64, pcm, bytes);
     size_t n = head + b64;
     json[n++] = '"';
     json[n++] = '}';
@@ -400,8 +409,11 @@ void begin(ToolHandler onTool, HelloHandler onHello, MessageHandler onMessage) {
   toolHandler = onTool;
   helloHandler = onHello;
   messageHandler = onMessage;
-  playBuffer = xStreamBufferCreate(kPlayBufferBytes, 1);
-  micBuffer = xStreamBufferCreate(kMicBufferBytes, 1);
+  // Audio buffers in PSRAM: internal RAM is needed by TLS (mbedTLS allocates only internal memory), and the
+  // direct mode did not get a TLS session with these 74 KB in internal RAM (2026-12-10).
+  static StaticStreamBuffer_t playState, micState;
+  playBuffer = xStreamBufferCreateStatic(kPlayBufferBytes, 1, psramBytes(kPlayBufferBytes + 1), &playState);
+  micBuffer = xStreamBufferCreateStatic(kMicBufferBytes, 1, psramBytes(kMicBufferBytes + 1), &micState);
   xTaskCreate(micTask, "mic", 4096, nullptr, 5, nullptr);
   xTaskCreate(playTask, "play", 4096, nullptr, 5, nullptr);
   loadOpenAiSettings();
